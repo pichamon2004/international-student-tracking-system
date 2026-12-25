@@ -6,7 +6,7 @@ import { RiCloseLine } from 'react-icons/ri';
 import { templateVariableApi, hasOptions, type ApiTemplateVariable, type SelectOption } from '@/lib/api';
 import ChoiceOptionsTable, { countValidOptions } from './ChoiceOptionsTable';
 
-type FieldType = 'text' | 'date' | 'textarea' | 'select' | 'radio';
+type FieldType = 'text' | 'date' | 'textarea' | 'select' | 'radio' | 'staff';
 
 interface Props {
   existingKeys: string[];
@@ -15,11 +15,12 @@ interface Props {
 }
 
 const FIELD_TYPES: { value: FieldType; label: string; desc: string }[] = [
-  { value: 'text',     label: 'Text',      desc: 'Student types a short answer' },
-  { value: 'date',     label: 'Date',      desc: 'Student picks a date' },
-  { value: 'textarea', label: 'Long Text', desc: 'Student types a longer answer' },
-  { value: 'radio',    label: 'Choice',    desc: 'Student picks one option' },
-  { value: 'select',   label: 'Dropdown',  desc: 'Student picks from a searchable list' },
+  { value: 'text',     label: 'Text',          desc: 'Student types a short answer' },
+  { value: 'date',     label: 'Date',          desc: 'Student picks a date' },
+  { value: 'textarea', label: 'Long Text',     desc: 'Student types a longer answer' },
+  { value: 'radio',    label: 'Choice',        desc: 'Student picks one option' },
+  { value: 'select',   label: 'Dropdown',      desc: 'Student picks from a searchable list' },
+  { value: 'staff',    label: 'Staff fills in', desc: 'IR staff fills in at approval — hidden from student' },
 ];
 
 // Staff never see the key — derive it from the label and keep it unique.
@@ -122,7 +123,7 @@ export default function TemplateFieldModal({ existingKeys, onCreated, onClose }:
               placeholder="e.g. Purpose of Travel"
               className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition"
             />
-            <p className="text-xs text-gray-400">Shown to the student above the input, and on the chip in the template.</p>
+            <p className="text-xs text-gray-400">{inputType === 'staff' ? 'Shown to IR staff at approval (not visible to student), and on the chip in the template.' : 'Shown to the student above the input, and on the chip in the template.'}</p>
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -159,7 +160,7 @@ export default function TemplateFieldModal({ existingKeys, onCreated, onClose }:
               value={description}
               onChange={e => setDescription(e.target.value)}
               rows={2}
-              placeholder="Hint shown to the student, e.g. As written in your passport"
+              placeholder={inputType === 'staff' ? 'Hint shown to IR staff, e.g. Assign the next available number' : 'Hint shown to the student, e.g. As written in your passport'}
               className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition resize-none"
             />
           </div>
