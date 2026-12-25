@@ -16,6 +16,15 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
+const tableExists = async (table: string) => {
+  const rows = await prisma.$queryRawUnsafe<{ n: bigint }[]>(
+    `SELECT COUNT(*) AS n FROM information_schema.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?`,
+    table
+  );
+  return Number(rows[0]?.n ?? 0) > 0;
+};
+
 const columnExists = async (table: string, column: string) => {
   const rows = await prisma.$queryRawUnsafe<{ n: bigint }[]>(
     `SELECT COUNT(*) AS n FROM information_schema.COLUMNS
@@ -85,6 +94,8 @@ async function addColumnIfMissing(table: string, column: string, definition: str
 }
 
 async function migrateDependentPassportsAndVisas() {
+  // Fresh DB (after docker compose down -v) — tables don't exist yet; db push will create them correctly.
+  if (!(await tableExists('passports'))) return;
   // Shape the target tables the way db push will leave them (nullable where a dependent has no value)
   await addColumnIfMissing('passports', 'dependentId', 'INT NULL');
   await addColumnIfMissing('passports', 'imageFileId', 'INT NULL');
