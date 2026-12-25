@@ -445,8 +445,8 @@ export default function UsersPage() {
 
       {/* Modal: Create User */}
       {showCreate && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 w-full max-w-md flex flex-col gap-4 max-h-full overflow-y-auto">
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4 py-8 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 w-full max-w-md flex flex-col gap-4 my-auto">
             <h3 className="text-lg font-semibold">Add New User</h3>
             <p className="text-sm text-gray-400 -mt-2">User will sign in with Google using this email</p>
 
@@ -495,8 +495,8 @@ export default function UsersPage() {
 
       {/* Modal: Edit User */}
       {editUser && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 w-full max-w-md flex flex-col gap-4 max-h-full overflow-y-auto">
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4 py-8 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 w-full max-w-md flex flex-col gap-4 my-auto">
             <div className="flex flex-wrap items-center justify-between gap-x-3">
               <h3 className="text-lg font-semibold">Edit User</h3>
               <span className="text-sm text-gray-400 break-all">{editUser.email}</span>
