@@ -8,6 +8,7 @@ import Button from '@/components/ui/Button';
 import { RiArrowDropDownLine } from "react-icons/ri";
 import { advisorApi, studentApi, type ApiStudent } from '@/lib/api';
 import toast from 'react-hot-toast';
+import { validateName, validatePhone, validateEmail } from '@/lib/validators';
 
 const PREFIXES = ['Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Asst. Prof.', 'Assoc. Prof.', 'Prof.'];
 const NATIONALITIES = ['Thai', 'Chinese', 'Vietnamese', 'Myanmar', 'Lao', 'Indonesian', 'American', 'Other'];
@@ -39,6 +40,7 @@ export default function AdvisorEditPage() {
   const [saving, setSaving] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   // Add-student picker state
@@ -114,15 +116,23 @@ export default function AdvisorEditPage() {
   }, []);
 
   async function handleSave() {
+    const errs: Record<string, string | null> = {
+      firstName:  validateName(firstName),
+      middleName: validateName(middleName),
+      lastName:   validateName(lastName),
+      tel:        validatePhone(tel),
+      email:      validateEmail(email),
+    };
+    if (Object.values(errs).some(e => e !== null)) { setErrors(errs); return; }
     setSaving(true);
     try {
       await advisorApi.updateById(advisorId, {
-        titleEn: prefix || undefined,
-        firstNameEn: firstName || undefined,
+        titleEn: prefix.trim() || undefined,
+        firstNameEn: firstName.trim() || undefined,
         middleNameEn: middleName.trim(),
-        lastNameEn: lastName || undefined,
-        phone: tel || undefined,
-        nationality: nationality || undefined,
+        lastNameEn: lastName.trim() || undefined,
+        phone: tel.trim() || undefined,
+        nationality: nationality.trim() || undefined,
         email: email.trim() || undefined,
         // blank clears it — which also takes away the executive (VICE_DEAN) role
         position: position.trim() || null,
@@ -336,9 +346,10 @@ export default function AdvisorEditPage() {
                 <input
                   type="text"
                   value={firstName}
-                  onChange={e => setFirstName(e.target.value)}
+                  onChange={e => { setFirstName(e.target.value); setErrors(p => ({ ...p, firstName: null })); }}
                   className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-primary bg-white outline-none focus:border-primary transition-colors"
                 />
+                {errors.firstName && <p className="text-xs text-red-500">{errors.firstName}</p>}
               </div>
 
               {/* Last Name */}
@@ -347,9 +358,10 @@ export default function AdvisorEditPage() {
                 <input
                   type="text"
                   value={lastName}
-                  onChange={e => setLastName(e.target.value)}
+                  onChange={e => { setLastName(e.target.value); setErrors(p => ({ ...p, lastName: null })); }}
                   className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-primary bg-white outline-none focus:border-primary transition-colors"
                 />
+                {errors.lastName && <p className="text-xs text-red-500">{errors.lastName}</p>}
               </div>
 
               {/* Middle Name */}
@@ -358,21 +370,24 @@ export default function AdvisorEditPage() {
                 <input
                   type="text"
                   value={middleName}
-                  onChange={e => setMiddleName(e.target.value)}
+                  onChange={e => { setMiddleName(e.target.value); setErrors(p => ({ ...p, middleName: null })); }}
                   placeholder="(optional)"
                   className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-primary bg-white outline-none focus:border-primary transition-colors placeholder-gray-300"
                 />
+                {errors.middleName && <p className="text-xs text-red-500">{errors.middleName}</p>}
               </div>
 
               {/* Tel */}
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-medium text-primary/50">Tel No.</label>
                 <input
-                  type="text"
+                  type="tel"
+                  inputMode="tel"
                   value={tel}
-                  onChange={e => setTel(e.target.value)}
+                  onChange={e => { setTel(e.target.value); setErrors(p => ({ ...p, tel: null })); }}
                   className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-primary bg-white outline-none focus:border-primary transition-colors"
                 />
+                {errors.tel && <p className="text-xs text-red-500">{errors.tel}</p>}
               </div>
 
               {/* Email */}
@@ -381,9 +396,10 @@ export default function AdvisorEditPage() {
                 <input
                   type="email"
                   value={email}
-                  onChange={e => setEmail(e.target.value)}
+                  onChange={e => { setEmail(e.target.value); setErrors(p => ({ ...p, email: null })); }}
                   className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-primary bg-white outline-none focus:border-primary transition-colors"
                 />
+                {errors.email && <p className="text-xs text-red-500">{errors.email}</p>}
               </div>
 
               {/* Nationality */}

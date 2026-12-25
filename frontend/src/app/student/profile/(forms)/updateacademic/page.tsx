@@ -9,6 +9,7 @@ import toast from 'react-hot-toast';
 import CustomSelect from '@/components/ui/CustomSelect';
 import DateSelect from '@/components/ui/DateSelect';
 import { Field, Section, inputCls } from '@/components/profile/FormUI';
+import { validatePastDate } from '@/lib/validators';
 
 const DOC_TYPES = ['Transcript', 'Degree Certificate', 'Enrollment Certificate', 'Certificate', 'Language Test Result', 'Other'];
 
@@ -33,6 +34,7 @@ function AcademicForm() {
   const [form, setForm] = useState({ docType: '', institution: '', issueDate: '' });
   const [studentNumId, setStudentNumId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
     studentMeApi.get().then(res => {
@@ -52,7 +54,10 @@ function AcademicForm() {
     }).catch(console.error);
   }, [isEdit, id]);
 
-  const setVal = (key: keyof typeof form) => (v: string) => setForm(prev => ({ ...prev, [key]: v }));
+  const setVal = (key: keyof typeof form) => (v: string) => {
+    setForm(prev => ({ ...prev, [key]: v }));
+    setErrors(prev => ({ ...prev, [key]: null }));
+  };
 
   function addFiles(list: FileList | File[]) {
     const accepted: Page[] = [];
@@ -81,6 +86,10 @@ function AcademicForm() {
 
   async function handleSave() {
     if (!studentNumId) return;
+    const errs: Record<string, string | null> = {
+      issueDate: validatePastDate(form.issueDate),
+    };
+    if (Object.values(errs).some(e => e !== null)) { setErrors(errs); return; }
     if (!form.docType || !form.institution.trim() || !form.issueDate) {
       toast.error('Please fill in Document type, Institution, and Issue date');
       return;
@@ -164,10 +173,10 @@ function AcademicForm() {
                 />
               </Field>
               <Field label="Institution" required hint="The school, university or test centre that issued it">
-                <input value={form.institution} onChange={e => setForm(p => ({ ...p, institution: e.target.value }))}
+                <input value={form.institution} onChange={e => { setForm(p => ({ ...p, institution: e.target.value })); setErrors(p => ({ ...p, institution: null })); }}
                   placeholder="e.g. Khon Kaen University" className={inputCls} />
               </Field>
-              <Field label="Issue date" required>
+              <Field label="Issue date" required error={errors.issueDate}>
                 <DateSelect value={form.issueDate} onChange={setVal('issueDate')} />
               </Field>
             </div>

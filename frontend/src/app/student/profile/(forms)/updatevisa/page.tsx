@@ -10,6 +10,7 @@ import CustomSelect from '@/components/ui/CustomSelect';
 import DateSelect from '@/components/ui/DateSelect';
 import { Field, Section, inputCls, withValue, strOptions, type Option } from '@/components/profile/FormUI';
 import { fmtDate } from '@/components/profile/ProfileUI';
+import { validateName, validateDocId, validatePastDate } from '@/lib/validators';
 
 const VISA_TYPES: Option[] = [
   { value: 'ED',       label: 'ED · Education' },
@@ -82,6 +83,7 @@ function VisaForm() {
   const [passportOptions, setPassportOptions] = useState<Option[]>([]);
   const [studentNumId, setStudentNumId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
     studentMeApi.get().then(res => {
@@ -136,9 +138,15 @@ function VisaForm() {
     }).catch(() => {});
   }, [isEdit, id]);
 
-  const setVal = (key: keyof typeof form) => (v: string) => setForm(prev => ({ ...prev, [key]: v }));
+  const setVal = (key: keyof typeof form) => (v: string) => {
+    setForm(prev => ({ ...prev, [key]: v }));
+    setErrors(prev => ({ ...prev, [key]: null }));
+  };
   const setText = (key: keyof typeof form) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm(prev => ({ ...prev, [key]: e.target.value }));
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setForm(prev => ({ ...prev, [key]: e.target.value }));
+      setErrors(prev => ({ ...prev, [key]: null }));
+    };
 
   function handleFile(slotKey: UploadKey) {
     return (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -163,12 +171,18 @@ function VisaForm() {
 
   async function handleSave() {
     if (!studentNumId) return;
+    const errs: Record<string, string | null> = {
+      visaNumber:  validateDocId(form.visaNumber),
+      givenName:   validateName(form.givenName),
+      surname:     validateName(form.surname),
+      dateOfBirth: validatePastDate(form.dateOfBirth),
+      validUntil:  form.validFrom && form.validUntil && form.validUntil <= form.validFrom
+        ? 'Validity end date must be after the start date'
+        : null,
+    };
+    if (Object.values(errs).some(e => e !== null)) { setErrors(errs); return; }
     if (!form.visaType || !form.issuingCountry || !form.validFrom || !form.validUntil) {
       toast.error('Please fill in Visa type, Issuing country, and Validity');
-      return;
-    }
-    if (form.validUntil < form.validFrom) {
-      toast.error('Validity end date must be after the start date');
       return;
     }
     setSaving(true);
@@ -257,7 +271,7 @@ function VisaForm() {
               <Field label="Passport" hint="The passport this visa is stamped in">
                 <CustomSelect value={form.passport} onChange={setVal('passport')} options={passportOptions} placeholder="Select" />
               </Field>
-              <Field label="Visa number" hint="As printed on the visa sticker">
+              <Field label="Visa number" hint="As printed on the visa sticker" error={errors.visaNumber}>
                 <input value={form.visaNumber} onChange={setText('visaNumber')} placeholder="e.g. 1234567" className={inputCls} />
               </Field>
               <Field label="Visa type" required>
@@ -272,7 +286,7 @@ function VisaForm() {
               <Field label="Place of issue">
                 <input value={form.placeOfIssue} onChange={setText('placeOfIssue')} placeholder="e.g. Kunming" className={inputCls} />
               </Field>
-              <Field label="Validity" required hint="From – until, as printed on the visa" className="sm:col-span-1 lg:col-span-2">
+              <Field label="Validity" required hint="From – until, as printed on the visa" error={errors.validUntil} className="sm:col-span-1 lg:col-span-2">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                   <DateSelect value={form.validFrom} onChange={setVal('validFrom')} placeholder="From" />
                   <span className="text-gray-400">–</span>
@@ -285,16 +299,16 @@ function VisaForm() {
           {/* 2 · Holder details */}
           <Section n={2} title="Holder details" subtitle="Exactly as printed on the visa, which may differ from your profile.">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <Field label="Given name">
+              <Field label="Given name" error={errors.givenName}>
                 <input value={form.givenName} onChange={setText('givenName')} className={inputCls} />
               </Field>
-              <Field label="Surname">
+              <Field label="Surname" error={errors.surname}>
                 <input value={form.surname} onChange={setText('surname')} className={inputCls} />
               </Field>
               <Field label="Sex">
                 <CustomSelect value={form.sex} onChange={setVal('sex')} options={SEX_OPTIONS} placeholder="Select" />
               </Field>
-              <Field label="Date of birth">
+              <Field label="Date of birth" error={errors.dateOfBirth}>
                 <DateSelect value={form.dateOfBirth} onChange={setVal('dateOfBirth')} />
               </Field>
               <Field label="Nationality">

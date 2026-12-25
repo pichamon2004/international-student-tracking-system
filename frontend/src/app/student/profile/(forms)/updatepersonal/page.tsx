@@ -10,6 +10,7 @@ import toast from 'react-hot-toast';
 import CustomSelect from '@/components/ui/CustomSelect';
 import DateSelect from '@/components/ui/DateSelect';
 import { PROGRAMS } from '@/lib/programs';
+import { validateName, validateEmail, validatePhone, validatePastDate } from '@/lib/validators';
 
 const PREFIXES = ['Mr.', 'Mrs.', 'Ms.', 'Miss'];
 const RELATIONSHIP = ['Parent','Sister','brother','Advisor','Faculty Staff'];
@@ -27,11 +28,12 @@ const FACULTIES = ['College of Computing'];
 const inputCls = 'w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 bg-white focus:outline-none focus:border-primary';
 const labelCls = 'text-xs font-medium text-primary mb-1';
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, error, children }: { label: string; error?: string | null; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-0.5">
       <label className={labelCls}>{label}</label>
       {children}
+      {error && <p className="text-xs text-red-500">{error}</p>}
     </div>
   );
 }
@@ -43,6 +45,7 @@ export default function PersonalPage() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [studentId, setStudentId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
 
   function handlePhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -108,13 +111,80 @@ export default function PersonalPage() {
   }, []);
 
   function set(key: keyof typeof form) {
-    return (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    return (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
       setForm(prev => ({ ...prev, [key]: e.target.value }));
+      setErrors(prev => ({ ...prev, [key]: null }));
+    };
   }
 
   function setEc(key: keyof typeof ecForm) {
-    return (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    return (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
       setEcForm(prev => ({ ...prev, [key]: e.target.value }));
+      setErrors(prev => ({ ...prev, [key]: null }));
+    };
+  }
+
+  async function handleSave() {
+    if (!studentId) { toast.error('Student profile not found. Please contact staff.'); return; }
+    const errs: Record<string, string | null> = {
+      firstName:   validateName(form.firstName),
+      middleName:  validateName(form.middleName),
+      lastName:    validateName(form.lastName),
+      email:       validateEmail(form.email),
+      phone:       validatePhone(form.phone),
+      dateOfBirth: validatePastDate(form.dateOfBirth),
+      ecFirstName: validateName(ecForm.ecFirstName),
+      ecLastName:  validateName(ecForm.ecLastName),
+      ecEmail:     validateEmail(ecForm.ecEmail),
+      ecPhone:     validatePhone(ecForm.ecPhone),
+    };
+    if (Object.values(errs).some(e => e !== null)) { setErrors(errs); return; }
+    setSaving(true);
+    try {
+      if (photoFile) {
+        const { default: api } = await import('@/lib/api');
+        const formData = new FormData();
+        formData.append('image', photoFile);
+        await api.post(`/students/${studentId}/photo`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+      }
+
+      const genderMap: Record<string, string> = { Male: 'MALE', Female: 'FEMALE', Other: 'OTHER' };
+      const res = await studentApi.update(studentId, {
+        titleEn:          form.prefix || undefined,
+        firstNameEn:      form.firstName.trim() || undefined,
+        middleNameEn:     form.middleName.trim() || undefined,
+        lastNameEn:       form.lastName.trim() || undefined,
+        dateOfBirth:      form.dateOfBirth ? new Date(form.dateOfBirth).toISOString() : undefined,
+        gender:           form.gender ? (genderMap[form.gender] as 'MALE' | 'FEMALE' | 'OTHER') : undefined,
+        religion:         form.religion || undefined,
+        homeCountry:      form.homeCountry || undefined,
+        homeAddress:      form.homeAddress.trim() || undefined,
+        email:            form.email.trim() || undefined,
+        phone:            form.phone.trim() || undefined,
+        nationality:      form.nationality || undefined,
+        faculty:          form.faculty || undefined,
+        program:          form.program || undefined,
+        level:            (form.degree as 'BACHELOR' | 'MASTER' | 'PHD') || undefined,
+        emergencyContact: [ecForm.ecPrefix, ecForm.ecFirstName.trim(), ecForm.ecLastName.trim()].filter(Boolean).join(' ') || undefined,
+        emergencyEmail:   ecForm.ecEmail.trim() || undefined,
+        emergencyPhone:   ecForm.ecPhone.trim() || undefined,
+        emergencyRelation: ecForm.ecRelationship || undefined,
+      });
+      if (res.status === 202) {
+        toast.success('Change submitted — awaiting staff approval');
+      } else {
+        setProgressField('personalInfoCompleted', true);
+        toast.success('Personal information saved');
+      }
+      router.back();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg || 'Failed to save. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -129,57 +199,55 @@ export default function PersonalPage() {
         <h1 className="text-2xl font-semibold text-primary">Update My Personal Information</h1>
       </div>
 
-
-
       <div className="flex flex-col gap-5">
 
         <div className="grid grid-cols-1 sm:grid-cols-5 gap-5">
           <Field label="Prefix">
-            <CustomSelect value={form.prefix} onChange={(val) => setForm(p => ({ ...p, prefix: val }))} options={PREFIXES} placeholder="— Select —" />
+            <CustomSelect value={form.prefix} onChange={(val) => { setForm(p => ({ ...p, prefix: val })); setErrors(p => ({ ...p, prefix: null })); }} options={PREFIXES} placeholder="— Select —" />
           </Field>
-          <Field label="First Name">
+          <Field label="First Name" error={errors.firstName}>
             <input value={form.firstName} onChange={set('firstName')} placeholder="First Name" className={inputCls} />
           </Field>
-          <Field label="Middle Name">
+          <Field label="Middle Name" error={errors.middleName}>
             <input value={form.middleName} onChange={set('middleName')} placeholder="Middle Name" className={inputCls} />
           </Field>
-          <Field label="Last Name">
+          <Field label="Last Name" error={errors.lastName}>
             <input value={form.lastName} onChange={set('lastName')} placeholder="Last Name" className={inputCls} />
           </Field>
 
-          <Field label="Date of Birth">
-            <DateSelect value={form.dateOfBirth} onChange={(v) => setForm(p => ({ ...p, dateOfBirth: v }))} />
+          <Field label="Date of Birth" error={errors.dateOfBirth}>
+            <DateSelect value={form.dateOfBirth} onChange={(v) => { setForm(p => ({ ...p, dateOfBirth: v })); setErrors(p => ({ ...p, dateOfBirth: null })); }} />
           </Field>
           <Field label="Gender">
-            <CustomSelect value={form.gender} onChange={(val) => setForm(p => ({ ...p, gender: val }))} options={GENDERS} placeholder="— Select —" />
+            <CustomSelect value={form.gender} onChange={(val) => { setForm(p => ({ ...p, gender: val })); setErrors(p => ({ ...p, gender: null })); }} options={GENDERS} placeholder="— Select —" />
           </Field>
           <Field label="Religion">
-            <CustomSelect value={form.religion} onChange={(val) => setForm(p => ({ ...p, religion: val }))} options={RELIGIONS} placeholder="— Select —" />
+            <CustomSelect value={form.religion} onChange={(val) => { setForm(p => ({ ...p, religion: val })); setErrors(p => ({ ...p, religion: null })); }} options={RELIGIONS} placeholder="— Select —" />
           </Field>
           <Field label="Nationality">
-            <CustomSelect value={form.nationality} onChange={(val) => setForm(p => ({ ...p, nationality: val }))} options={NATIONALITIES} placeholder="Select Nationality" />
+            <CustomSelect value={form.nationality} onChange={(val) => { setForm(p => ({ ...p, nationality: val })); setErrors(p => ({ ...p, nationality: null })); }} options={NATIONALITIES} placeholder="Select Nationality" />
           </Field>
           <Field label="Home Country">
-            <CustomSelect value={form.homeCountry} onChange={(val) => setForm(p => ({ ...p, homeCountry: val }))} options={COUNTRIES} placeholder="Select Country" />
+            <CustomSelect value={form.homeCountry} onChange={(val) => { setForm(p => ({ ...p, homeCountry: val })); setErrors(p => ({ ...p, homeCountry: null })); }} options={COUNTRIES} placeholder="Select Country" />
           </Field>
           <Field label="Home Address">
             <input value={form.homeAddress} onChange={set('homeAddress')} placeholder="Home Address" className={inputCls} />
           </Field>
-          <Field label="Email">
+          <Field label="Email" error={errors.email}>
             <input value={form.email} onChange={set('email')} type="email" placeholder="Email" className={inputCls} />
           </Field>
-          <Field label="Phone Number">
-            <input value={form.phone} onChange={set('phone')} placeholder="+66 xx xxx xxxx" className={inputCls} />
+          <Field label="Phone Number" error={errors.phone}>
+            <input value={form.phone} onChange={set('phone')} type="tel" inputMode="tel" placeholder="+66 xx xxx xxxx" className={inputCls} />
           </Field>
           <Field label="Faculty">
-            <CustomSelect value={form.faculty} onChange={(val) => setForm(p => ({ ...p, faculty: val }))} options={FACULTIES} placeholder="Select Faculty" />
+            <CustomSelect value={form.faculty} onChange={(val) => { setForm(p => ({ ...p, faculty: val })); setErrors(p => ({ ...p, faculty: null })); }} options={FACULTIES} placeholder="Select Faculty" />
           </Field>
 
           <Field label="Degree">
-            <CustomSelect value={form.degree} onChange={(val) => setForm(p => ({ ...p, degree: val }))} options={DEGREES} placeholder="Select Degree" />
+            <CustomSelect value={form.degree} onChange={(val) => { setForm(p => ({ ...p, degree: val })); setErrors(p => ({ ...p, degree: null })); }} options={DEGREES} placeholder="Select Degree" />
           </Field>
           <Field label="Program">
-            <CustomSelect value={form.program} onChange={(val) => setForm(p => ({ ...p, program: val }))} options={PROGRAMS} placeholder="Select Program" />
+            <CustomSelect value={form.program} onChange={(val) => { setForm(p => ({ ...p, program: val })); setErrors(p => ({ ...p, program: null })); }} options={PROGRAMS} placeholder="Select Program" />
           </Field>
           {/* Upload Profile Photo */}
           <div className="flex flex-col gap-3">
@@ -214,22 +282,22 @@ export default function PersonalPage() {
         <div className="flex flex-col gap-5">
           <div className="grid grid-cols-1 sm:grid-cols-5 gap-5">
             <Field label="Prefix">
-              <CustomSelect value={ecForm.ecPrefix} onChange={(val) => setEcForm(p => ({ ...p, ecPrefix: val }))} options={PREFIXES} placeholder="— Select —" />
+              <CustomSelect value={ecForm.ecPrefix} onChange={(val) => { setEcForm(p => ({ ...p, ecPrefix: val })); setErrors(p => ({ ...p, ecPrefix: null })); }} options={PREFIXES} placeholder="— Select —" />
             </Field>
-            <Field label="First Name">
+            <Field label="First Name" error={errors.ecFirstName}>
               <input value={ecForm.ecFirstName} onChange={setEc('ecFirstName')} placeholder="First Name" className={inputCls} />
             </Field>
-            <Field label="Last Name">
+            <Field label="Last Name" error={errors.ecLastName}>
               <input value={ecForm.ecLastName} onChange={setEc('ecLastName')} placeholder="Last Name" className={inputCls} />
             </Field>
-            <Field label="Email">
+            <Field label="Email" error={errors.ecEmail}>
               <input value={ecForm.ecEmail} onChange={setEc('ecEmail')} type="email" placeholder="Email" className={inputCls} />
             </Field>
-            <Field label="Phone No.">
-              <input value={ecForm.ecPhone} onChange={setEc('ecPhone')} placeholder="+66 xx xxx xxxx" className={inputCls} />
+            <Field label="Phone No." error={errors.ecPhone}>
+              <input value={ecForm.ecPhone} onChange={setEc('ecPhone')} type="tel" inputMode="tel" placeholder="+66 xx xxx xxxx" className={inputCls} />
             </Field>
             <Field label="Relationship">
-              <CustomSelect value={ecForm.ecRelationship} onChange={(val) => setEcForm(p => ({ ...p, ecRelationship: val }))} options={RELATIONSHIP} placeholder="— Select —" />
+              <CustomSelect value={ecForm.ecRelationship} onChange={(val) => { setEcForm(p => ({ ...p, ecRelationship: val })); setErrors(p => ({ ...p, ecRelationship: null })); }} options={RELATIONSHIP} placeholder="— Select —" />
             </Field>
           </div>
         </div>
@@ -238,56 +306,7 @@ export default function PersonalPage() {
       <div className="flex justify-end mt-2">
         <button
           disabled={saving}
-          onClick={async () => {
-            if (!studentId) { toast.error('Student profile not found. Please contact staff.'); return; }
-            setSaving(true);
-            try {
-              // Upload profile photo if a new file was selected
-              if (photoFile) {
-                const { default: api } = await import('@/lib/api');
-                const formData = new FormData();
-                formData.append('image', photoFile);
-                await api.post(`/students/${studentId}/photo`, formData, {
-                  headers: { 'Content-Type': 'multipart/form-data' },
-                });
-              }
-
-              const genderMap: Record<string, string> = { Male: 'MALE', Female: 'FEMALE', Other: 'OTHER' };
-              const res = await studentApi.update(studentId, {
-                titleEn:          form.prefix || undefined,
-                firstNameEn:      form.firstName || undefined,
-                middleNameEn:     form.middleName || undefined,
-                lastNameEn:       form.lastName || undefined,
-                dateOfBirth:      form.dateOfBirth ? new Date(form.dateOfBirth).toISOString() : undefined,
-                gender:           form.gender ? (genderMap[form.gender] as 'MALE' | 'FEMALE' | 'OTHER') : undefined,
-                religion:         form.religion || undefined,
-                homeCountry:      form.homeCountry || undefined,
-                homeAddress:      form.homeAddress || undefined,
-                email:            form.email || undefined,
-                phone:            form.phone || undefined,
-                nationality:      form.nationality || undefined,
-                faculty:          form.faculty || undefined,
-                program:          form.program || undefined,
-                level:            (form.degree as 'BACHELOR' | 'MASTER' | 'PHD') || undefined,
-                emergencyContact: [ecForm.ecPrefix, ecForm.ecFirstName, ecForm.ecLastName].filter(Boolean).join(' ') || undefined,
-                emergencyEmail:   ecForm.ecEmail || undefined,
-                emergencyPhone:   ecForm.ecPhone || undefined,
-                emergencyRelation: ecForm.ecRelationship || undefined,
-              });
-              if (res.status === 202) {
-                toast.success('Change submitted — awaiting staff approval');
-              } else {
-                setProgressField('personalInfoCompleted', true);
-                toast.success('Personal information saved');
-              }
-              router.back();
-            } catch (err: unknown) {
-              const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-              toast.error(msg || 'Failed to save. Please try again.');
-            } finally {
-              setSaving(false);
-            }
-          }}
+          onClick={handleSave}
           className="bg-primary text-white text-sm font-semibold px-8 py-2.5 rounded-xl hover:bg-primary/90 transition disabled:opacity-50"
         >
           {saving ? 'Saving…' : 'Save'}

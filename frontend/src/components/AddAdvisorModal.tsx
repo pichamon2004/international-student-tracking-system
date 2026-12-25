@@ -4,6 +4,7 @@ import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { RiCloseLine, RiCameraLine, RiUserLine } from 'react-icons/ri';
 import CustomSelect from '@/components/ui/CustomSelect';
+import { validateName, validatePhone, validateEmail } from '@/lib/validators';
 
 const PREFIXES = ['Asst. Prof.', 'Assoc. Prof.', 'Prof.', 'Dr.', 'Mr.', 'Mrs.', 'Miss'];
 
@@ -41,6 +42,7 @@ export default function AddAdvisorModal({ onSave, onClose }: Props) {
   const [position, setPosition]       = useState('');
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
 
   const initials = [firstName, lastName]
     .filter(Boolean)
@@ -56,8 +58,15 @@ export default function AddAdvisorModal({ onSave, onClose }: Props) {
   };
 
   const handleSubmit = () => {
-    if (!firstName.trim() || !lastName.trim() || !email.trim()) return;
-    onSave({ prefix, firstName, lastName, middleName, tel, email, nationality, position, photoUrl: photoPreview ?? undefined });
+    const errs: Record<string, string | null> = {
+      firstName:  !firstName.trim() ? 'First name is required' : validateName(firstName),
+      lastName:   !lastName.trim()  ? 'Last name is required'  : validateName(lastName),
+      middleName: validateName(middleName),
+      tel:        validatePhone(tel),
+      email:      !email.trim() ? 'Email is required' : validateEmail(email),
+    };
+    if (Object.values(errs).some(e => e !== null)) { setErrors(errs); return; }
+    onSave({ prefix, firstName: firstName.trim(), lastName: lastName.trim(), middleName: middleName.trim(), tel: tel.trim(), email: email.trim(), nationality, position: position.trim(), photoUrl: photoPreview ?? undefined });
   };
 
   const content = (
@@ -126,10 +135,11 @@ export default function AddAdvisorModal({ onSave, onClose }: Props) {
                 <input
                   type="text"
                   value={firstName}
-                  onChange={e => setFirstName(e.target.value)}
+                  onChange={e => { setFirstName(e.target.value); setErrors(p => ({ ...p, firstName: null })); }}
                   placeholder="First name"
                   className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
+                {errors.firstName && <p className="text-xs text-red-500">{errors.firstName}</p>}
               </div>
 
               {/* Last Name */}
@@ -138,10 +148,11 @@ export default function AddAdvisorModal({ onSave, onClose }: Props) {
                 <input
                   type="text"
                   value={lastName}
-                  onChange={e => setLastName(e.target.value)}
+                  onChange={e => { setLastName(e.target.value); setErrors(p => ({ ...p, lastName: null })); }}
                   placeholder="Last name"
                   className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
+                {errors.lastName && <p className="text-xs text-red-500">{errors.lastName}</p>}
               </div>
 
               {/* Middle Name */}
@@ -150,10 +161,11 @@ export default function AddAdvisorModal({ onSave, onClose }: Props) {
                 <input
                   type="text"
                   value={middleName}
-                  onChange={e => setMiddleName(e.target.value)}
+                  onChange={e => { setMiddleName(e.target.value); setErrors(p => ({ ...p, middleName: null })); }}
                   placeholder="Middle name"
                   className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
+                {errors.middleName && <p className="text-xs text-red-500">{errors.middleName}</p>}
               </div>
 
               {/* Tel */}
@@ -161,11 +173,13 @@ export default function AddAdvisorModal({ onSave, onClose }: Props) {
                 <label className="text-xs font-semibold text-gray-500">Tel No.</label>
                 <input
                   type="tel"
+                  inputMode="tel"
                   value={tel}
-                  onChange={e => setTel(e.target.value)}
+                  onChange={e => { setTel(e.target.value); setErrors(p => ({ ...p, tel: null })); }}
                   placeholder="0XX-XXX-XXXX"
                   className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
+                {errors.tel && <p className="text-xs text-red-500">{errors.tel}</p>}
               </div>
 
               {/* Email */}
@@ -174,10 +188,11 @@ export default function AddAdvisorModal({ onSave, onClose }: Props) {
                 <input
                   type="email"
                   value={email}
-                  onChange={e => setEmail(e.target.value)}
+                  onChange={e => { setEmail(e.target.value); setErrors(p => ({ ...p, email: null })); }}
                   placeholder="email@kku.ac.th"
                   className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 placeholder-gray-300 focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
+                {errors.email && <p className="text-xs text-red-500">{errors.email}</p>}
               </div>
 
               {/* Administrative position */}
@@ -206,8 +221,7 @@ export default function AddAdvisorModal({ onSave, onClose }: Props) {
             </button>
             <button
               onClick={handleSubmit}
-              disabled={!firstName.trim() || !lastName.trim() || !email.trim()}
-              className="px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition"
             >
               Add Teacher
             </button>

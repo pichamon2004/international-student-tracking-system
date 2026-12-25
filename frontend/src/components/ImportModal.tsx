@@ -6,6 +6,7 @@ import { RiCloseLine, RiUploadLine, RiDownloadLine, RiCheckLine, RiCloseFill, Ri
 import toast from 'react-hot-toast';
 import api from '@/lib/api';
 import CustomSelect from '@/components/ui/CustomSelect';
+import { validatePhone, validateStudentId, validatePastDate, validateName, validateEmail } from '@/lib/validators';
 
 export interface ColumnDef {
   key: string;
@@ -36,9 +37,13 @@ function validateRow(row: ParsedRow, columns: ColumnDef[]): string | null {
       return `Missing required field: ${col.label}`;
     }
   }
-  if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email.trim())) {
-    return 'Invalid email format';
-  }
+  if (row.email) { const err = validateEmail(row.email); if (err) return `Email: ${err}`; }
+  if (row.studentId) { const err = validateStudentId(row.studentId); if (err) return `Student ID: ${err}`; }
+  if (row.firstNameEn) { const err = validateName(row.firstNameEn); if (err) return `First name: ${err}`; }
+  if (row.middleNameEn) { const err = validateName(row.middleNameEn); if (err) return `Middle name: ${err}`; }
+  if (row.lastNameEn) { const err = validateName(row.lastNameEn); if (err) return `Last name: ${err}`; }
+  if (row.phone) { const err = validatePhone(row.phone); if (err) return `Phone: ${err}`; }
+  if (row.dateOfBirth) { const err = validatePastDate(row.dateOfBirth); if (err) return `Birth date: ${err}`; }
   return null;
 }
 
@@ -178,7 +183,10 @@ export default function ImportModal({
     if (validRows.length === 0) return;
     setImporting(true);
     try {
-      const res = await api.post(importEndpoint, { rows: validRows });
+      const trimmedRows = validRows.map(row =>
+        Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v.trim()]))
+      );
+      const res = await api.post(importEndpoint, { rows: trimmedRows });
       const { successCount: sc, failCount: fc } = res.data.data;
       if (fc === 0) toast.success(`นำเข้าสำเร็จ ${sc} รายการ`);
       else toast.error(`สำเร็จ ${sc} / ล้มเหลว ${fc} รายการ`);

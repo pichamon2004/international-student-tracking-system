@@ -9,6 +9,7 @@ import { studentMeApi, passportApi } from '@/lib/api';
 import toast from 'react-hot-toast';
 import CustomSelect from '@/components/ui/CustomSelect';
 import DateSelect from '@/components/ui/DateSelect';
+import { validateName, validatePassportNo, validateDocId, validatePastDate, validateExpiryAfterIssue } from '@/lib/validators';
 
 const PREFIXES = ['Mr.', 'Mrs.', 'Ms.', 'Miss'];
 const NATIONALITIES = ['Thai', 'Chinese', 'Japanese', 'Vietnamese', 'Myanmar', 'Cambodian', 'Laotian', 'Indonesian', 'American', 'British', 'Other'];
@@ -29,11 +30,12 @@ const MRZ_COUNTRY: Record<string, string> = {
 const inputCls = 'w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 bg-white focus:outline-none focus:border-primary';
 const labelCls = 'text-xs font-medium text-primary mb-1';
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, error, children }: { label: string; error?: string | null; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-0.5">
       <label className={labelCls}>{label}</label>
       {children}
+      {error && <p className="text-xs text-red-500">{error}</p>}
     </div>
   );
 }
@@ -61,6 +63,7 @@ function PassportForm() {
   const [studentNumId, setStudentNumId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
 
   const [form, setForm] = useState({
     passportNo:    '',
@@ -113,8 +116,10 @@ function PassportForm() {
   }, [isEdit, id]);
 
   function set(key: keyof typeof form) {
-    return (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+    return (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
       setForm(prev => ({ ...prev, [key]: e.target.value }));
+      setErrors(prev => ({ ...prev, [key]: null }));
+    };
   }
 
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -166,6 +171,17 @@ function PassportForm() {
         prefix: prev.prefix || (d.sex === 'M' ? 'Mr.' : d.sex === 'F' ? 'Ms.' : ''),
       }));
 
+      setErrors(prev => ({
+        ...prev,
+        ...(d.passportNumber ? { passportNo: null } : {}),
+        ...(d.lastName ? { surname: null } : {}),
+        ...(d.firstName ? { givenName: null } : {}),
+        ...(d.dateOfBirth ? { birthDate: null } : {}),
+        ...(d.expiryDate ? { expiryDate: null } : {}),
+        ...(d.dateOfIssue ? { dateOfIssue: null } : {}),
+        ...(d.personalNo ? { nationalityId: null } : {}),
+      }));
+
       const confidence = d.confidence ?? 0;
       if (confidence >= 70) {
         toast.success(`Passport scanned (${d.method}) — confidence ${confidence}%`);
@@ -184,6 +200,19 @@ function PassportForm() {
 
   async function handleSave() {
     if (!studentNumId) return;
+
+    const errs: Record<string, string | null> = {
+      passportNo:    validatePassportNo(form.passportNo),
+      surname:       validateName(form.surname),
+      givenName:     validateName(form.givenName),
+      middleName:    validateName(form.middleName),
+      nationalityId: validateDocId(form.nationalityId),
+      birthDate:     validatePastDate(form.birthDate),
+      dateOfIssue:   validatePastDate(form.dateOfIssue),
+      expiryDate:    validateExpiryAfterIssue(form.dateOfIssue, form.expiryDate),
+    };
+    if (Object.values(errs).some(e => e !== null)) { setErrors(errs); return; }
+
     if (!form.passportNo || !form.country || !form.dateOfIssue || !form.expiryDate) {
       toast.error('Please fill in Passport No., Issuing Country, Issue Date, and Expiry Date');
       return;
@@ -207,7 +236,7 @@ function PassportForm() {
       }
 
       const payload = {
-        passportNumber: form.passportNo,
+        passportNumber: form.passportNo.trim().toUpperCase(),
         issuingCountry: form.country,
         issueDate:      form.dateOfIssue,
         expiryDate:     form.expiryDate,
@@ -343,47 +372,52 @@ function PassportForm() {
       {/* Form fields */}
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-          <Field label="Passport No *">
-            <input value={form.passportNo} onChange={set('passportNo')} placeholder="e.g. UA51234567" className={inputCls} />
+          <Field label="Passport No *" error={errors.passportNo}>
+            <input
+              value={form.passportNo}
+              onChange={e => { setForm(prev => ({ ...prev, passportNo: e.target.value.toUpperCase() })); setErrors(prev => ({ ...prev, passportNo: null })); }}
+              placeholder="e.g. UA51234567"
+              className={inputCls}
+            />
           </Field>
           <Field label="Prefix">
-            <CustomSelect value={form.prefix} onChange={(val) => setForm(p => ({ ...p, prefix: val }))} options={PREFIXES} placeholder="— Select —" />
+            <CustomSelect value={form.prefix} onChange={(val) => { setForm(p => ({ ...p, prefix: val })); setErrors(p => ({ ...p, prefix: null })); }} options={PREFIXES} placeholder="— Select —" />
           </Field>
-          <Field label="Surname">
+          <Field label="Surname" error={errors.surname}>
             <input value={form.surname} onChange={set('surname')} placeholder="Surname" className={inputCls} />
           </Field>
-          <Field label="Given Name">
+          <Field label="Given Name" error={errors.givenName}>
             <input value={form.givenName} onChange={set('givenName')} placeholder="Given Name" className={inputCls} />
           </Field>
-          <Field label="Middle Name">
+          <Field label="Middle Name" error={errors.middleName}>
             <input value={form.middleName} onChange={set('middleName')} placeholder="Middle Name" className={inputCls} />
           </Field>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
           <Field label="Nationality">
-            <CustomSelect value={form.nationality} onChange={(val) => setForm(p => ({ ...p, nationality: val }))} options={NATIONALITIES} placeholder="Select" />
+            <CustomSelect value={form.nationality} onChange={(val) => { setForm(p => ({ ...p, nationality: val })); setErrors(p => ({ ...p, nationality: null })); }} options={NATIONALITIES} placeholder="Select" />
           </Field>
-          <Field label="Your National ID">
+          <Field label="Your National ID" error={errors.nationalityId}>
             <input value={form.nationalityId} onChange={set('nationalityId')} placeholder="ID Number" className={inputCls} />
           </Field>
           <Field label="Place of birth">
             <input value={form.placeOfBirth} onChange={set('placeOfBirth')} placeholder="City" className={inputCls} />
           </Field>
           <Field label="Issuing Country *">
-            <CustomSelect value={form.country} onChange={(val) => setForm(p => ({ ...p, country: val }))} options={COUNTRIES} placeholder="Select" />
+            <CustomSelect value={form.country} onChange={(val) => { setForm(p => ({ ...p, country: val })); setErrors(p => ({ ...p, country: null })); }} options={COUNTRIES} placeholder="Select" />
           </Field>
-          <Field label="Date of birth">
-            <DateSelect value={form.birthDate} onChange={(v) => setForm(p => ({ ...p, birthDate: v }))} />
+          <Field label="Date of birth" error={errors.birthDate}>
+            <DateSelect value={form.birthDate} onChange={(v) => { setForm(p => ({ ...p, birthDate: v })); setErrors(p => ({ ...p, birthDate: null })); }} />
           </Field>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-          <Field label="Date of issue *">
-            <DateSelect value={form.dateOfIssue} onChange={(v) => setForm(p => ({ ...p, dateOfIssue: v }))} />
+          <Field label="Date of issue *" error={errors.dateOfIssue}>
+            <DateSelect value={form.dateOfIssue} onChange={(v) => { setForm(p => ({ ...p, dateOfIssue: v })); setErrors(p => ({ ...p, dateOfIssue: null })); }} />
           </Field>
-          <Field label="Date of expiry *">
-            <DateSelect value={form.expiryDate} onChange={(v) => setForm(p => ({ ...p, expiryDate: v }))} />
+          <Field label="Date of expiry *" error={errors.expiryDate}>
+            <DateSelect value={form.expiryDate} onChange={(v) => { setForm(p => ({ ...p, expiryDate: v })); setErrors(p => ({ ...p, expiryDate: null })); }} />
           </Field>
         </div>
       </div>

@@ -9,6 +9,7 @@ import CustomSelect from '@/components/ui/CustomSelect';
 import { strOptions } from '@/components/profile/FormUI';
 import { InfoTile, SectionCard, SectionTitle, fmtDate, expiryStatus, EXPIRY_STYLE } from '@/components/profile/ProfileUI';
 import { advisorFullName } from '@/lib/names';
+import { validateName, validatePhone, validateDocId, validateExpiryAfterIssue } from '@/lib/validators';
 
 // Same choices as the staff advisor edit page
 const TITLES = ['Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Asst. Prof.', 'Assoc. Prof.', 'Prof.'];
@@ -39,12 +40,12 @@ const toForm = (a: ApiAdvisor): FormState => ({
 
 const inputCls = 'w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-gray-800 bg-white outline-none focus:border-primary transition-colors';
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string | null; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1 min-w-0">
       <span className="text-[11px] font-medium text-primary/70">{label}</span>
       {children}
-      {hint && <span className="text-[11px] text-gray-400">{hint}</span>}
+      {error ? <span className="text-xs text-red-500">{error}</span> : hint ? <span className="text-[11px] text-gray-400">{hint}</span> : null}
     </label>
   );
 }
@@ -56,6 +57,7 @@ export default function AdvisorProfilePage() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -65,7 +67,10 @@ export default function AdvisorProfilePage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const set = (key: keyof FormState) => (v: string) => setForm(prev => (prev ? { ...prev, [key]: v } : prev));
+  const set = (key: keyof FormState) => (v: string) => {
+    setForm(prev => (prev ? { ...prev, [key]: v } : prev));
+    setErrors(prev => ({ ...prev, [key]: null }));
+  };
   const setText = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) => set(key)(e.target.value);
 
   async function handlePhotoChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -87,12 +92,17 @@ export default function AdvisorProfilePage() {
 
   async function handleSave() {
     if (!form) return;
+    const errs: Record<string, string | null> = {
+      firstNameEn:      validateName(form.firstNameEn),
+      middleNameEn:     validateName(form.middleNameEn),
+      lastNameEn:       validateName(form.lastNameEn),
+      phone:            validatePhone(form.phone),
+      workPermitNumber: validateDocId(form.workPermitNumber),
+      workPermitExpiry: validateExpiryAfterIssue(form.workPermitIssue, form.workPermitExpiry),
+    };
+    if (Object.values(errs).some(e => e !== null)) { setErrors(errs); return; }
     if (!form.firstNameEn.trim() || !form.lastNameEn.trim()) {
       toast.error('First and last name are required');
-      return;
-    }
-    if (form.workPermitIssue && form.workPermitExpiry && form.workPermitExpiry < form.workPermitIssue) {
-      toast.error('Work permit expiry must be after the issue date');
       return;
     }
     setSaving(true);
@@ -142,7 +152,7 @@ export default function AdvisorProfilePage() {
         {editing ? (
           <div className="flex items-center gap-2">
             <button
-              onClick={() => { setForm(toForm(advisor)); setEditing(false); }}
+              onClick={() => { setForm(toForm(advisor)); setEditing(false); setErrors({}); }}
               disabled={saving}
               className="inline-flex items-center gap-1.5 border border-gray-300 text-gray-600 text-sm font-semibold px-4 py-2 rounded-xl hover:bg-gray-50 transition disabled:opacity-40"
             >
@@ -205,10 +215,10 @@ export default function AdvisorProfilePage() {
           {editing ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <Field label="Title"><CustomSelect value={form.titleEn} onChange={set('titleEn')} options={strOptions(TITLES, form.titleEn)} placeholder="— Select —" wrapOptions /></Field>
-              <Field label="First name"><input value={form.firstNameEn} onChange={setText('firstNameEn')} className={inputCls} /></Field>
-              <Field label="Middle name"><input value={form.middleNameEn} onChange={setText('middleNameEn')} placeholder="(optional)" className={inputCls} /></Field>
-              <Field label="Last name"><input value={form.lastNameEn} onChange={setText('lastNameEn')} className={inputCls} /></Field>
-              <Field label="Phone"><input value={form.phone} onChange={setText('phone')} className={inputCls} /></Field>
+              <Field label="First name" error={errors.firstNameEn}><input value={form.firstNameEn} onChange={setText('firstNameEn')} className={inputCls} /></Field>
+              <Field label="Middle name" error={errors.middleNameEn}><input value={form.middleNameEn} onChange={setText('middleNameEn')} placeholder="(optional)" className={inputCls} /></Field>
+              <Field label="Last name" error={errors.lastNameEn}><input value={form.lastNameEn} onChange={setText('lastNameEn')} className={inputCls} /></Field>
+              <Field label="Phone" error={errors.phone}><input value={form.phone} onChange={setText('phone')} type="tel" inputMode="tel" className={inputCls} /></Field>
               <Field label="Nationality"><input value={form.nationality} onChange={setText('nationality')} className={inputCls} /></Field>
               <Field label="Email" hint="Your sign-in email — contact staff to change it">
                 <input value={advisor.email ?? ''} disabled className={`${inputCls} bg-gray-50 text-gray-400`} />
@@ -241,9 +251,9 @@ export default function AdvisorProfilePage() {
           </SectionTitle>
           {editing ? (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Field label="Work permit no."><input value={form.workPermitNumber} onChange={setText('workPermitNumber')} className={inputCls} /></Field>
+              <Field label="Work permit no." error={errors.workPermitNumber}><input value={form.workPermitNumber} onChange={setText('workPermitNumber')} className={inputCls} /></Field>
               <Field label="Date of issue"><DateSelect value={form.workPermitIssue} onChange={set('workPermitIssue')} /></Field>
-              <Field label="Date of expiry"><DateSelect value={form.workPermitExpiry} onChange={set('workPermitExpiry')} /></Field>
+              <Field label="Date of expiry" error={errors.workPermitExpiry}><DateSelect value={form.workPermitExpiry} onChange={set('workPermitExpiry')} /></Field>
             </div>
           ) : (
             <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">

@@ -11,6 +11,7 @@ import { PROGRAMS } from '@/lib/programs';
 import ImportModal from '@/components/ImportModal';
 import { useAuthStore } from '@/lib/auth';
 import toast from 'react-hot-toast';
+import { validateName, validateEmail, validateStudentId, validatePastDate } from '@/lib/validators';
 
 const STUDENT_COLUMNS = [
   { key: 'titleEn',      label: 'Prefix',      required: false, example: 'Mr.' },
@@ -18,7 +19,7 @@ const STUDENT_COLUMNS = [
   { key: 'middleNameEn', label: 'Middle Name', required: false, example: '' },
   { key: 'lastNameEn',   label: 'Last Name',   required: true,  example: 'Doe' },
   { key: 'email',        label: 'Gmail',       required: true,  example: 'student@gmail.com' },
-  { key: 'studentId',    label: 'Student ID',  required: false, example: '6630400012' },
+  { key: 'studentId',    label: 'Student ID',  required: false, example: '663380395-4' },
   { key: 'nationality',  label: 'Country',     required: false, example: 'Thai' },
   { key: 'program',      label: 'Program',     required: false, example: 'Computer Science' },
   { key: 'level',        label: 'Degree',      required: false, example: 'MASTER' },
@@ -81,10 +82,15 @@ function AddStudentModal({ onClose, onAdd }: { onClose: () => void; onAdd: (data
   const validate = () => {
     const e: Partial<Record<keyof AddStudentFormData, string>> = {};
     if (!form.email.trim())       e.email       = 'Gmail address is required';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) e.email = 'Enter a valid email address';
+    else { const err = validateEmail(form.email); if (err) e.email = err; }
     if (!form.studentId.trim())   e.studentId   = 'Student ID is required';
+    else { const err = validateStudentId(form.studentId); if (err) e.studentId = err; }
     if (!form.firstNameEn.trim()) e.firstNameEn = 'First name is required';
+    else { const err = validateName(form.firstNameEn); if (err) e.firstNameEn = err; }
     if (!form.lastNameEn.trim())  e.lastNameEn  = 'Last name is required';
+    else { const err = validateName(form.lastNameEn); if (err) e.lastNameEn = err; }
+    const middleErr = validateName(form.middleNameEn); if (middleErr) e.middleNameEn = middleErr;
+    const dobErr = validatePastDate(form.dateOfBirth); if (dobErr) e.dateOfBirth = dobErr;
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -237,16 +243,16 @@ export default function StaffStudentPage() {
   const handleAdd = async (data: AddStudentFormData) => {
     try {
       await studentApi.create({
-        titleEn: data.titleEn || undefined,
-        email: data.email,
-        studentId: data.studentId || undefined,
-        firstNameEn: data.firstNameEn,
-        middleNameEn: data.middleNameEn || undefined,
-        lastNameEn: data.lastNameEn,
-        nationality: data.nationality || undefined,
-        program: data.program || undefined,
-        level: data.level || undefined,
-        dateOfBirth: data.dateOfBirth || undefined,
+        titleEn: data.titleEn.trim() || undefined,
+        email: data.email.trim(),
+        studentId: data.studentId.trim() || undefined,
+        firstNameEn: data.firstNameEn.trim(),
+        middleNameEn: data.middleNameEn.trim() || undefined,
+        lastNameEn: data.lastNameEn.trim(),
+        nationality: data.nationality.trim() || undefined,
+        program: data.program.trim() || undefined,
+        level: data.level.trim() || undefined,
+        dateOfBirth: data.dateOfBirth.trim() || undefined,
       });
       setShowAddModal(false);
       loadStudents();

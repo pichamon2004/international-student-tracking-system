@@ -18,8 +18,8 @@ export function strOptions(list: string[], value = ''): Option[] {
   return withValue(list.map(v => ({ value: v, label: v })), value);
 }
 
-export function Field({ label, required, optional, hint, children, className = '' }: {
-  label: string; required?: boolean; optional?: boolean; hint?: string; children: React.ReactNode; className?: string;
+export function Field({ label, required, optional, hint, error, children, className = '' }: {
+  label: string; required?: boolean; optional?: boolean; hint?: string; error?: string | null; children: React.ReactNode; className?: string;
 }) {
   return (
     <div className={`flex flex-col gap-1 min-w-0 ${className}`}>
@@ -29,7 +29,7 @@ export function Field({ label, required, optional, hint, children, className = '
         {optional && <span className="font-normal text-gray-500"> (optional)</span>}
       </label>
       {children}
-      {hint && <p className="text-[11px] text-gray-500">{hint}</p>}
+      {error ? <p className="text-xs text-red-500">{error}</p> : hint ? <p className="text-[11px] text-gray-500">{hint}</p> : null}
     </div>
   );
 }

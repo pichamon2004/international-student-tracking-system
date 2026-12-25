@@ -10,6 +10,7 @@ import CustomSelect from '@/components/ui/CustomSelect';
 import DateSelect from '@/components/ui/DateSelect';
 import { Field, Section, inputCls } from '@/components/profile/FormUI';
 import { fmtDate } from '@/components/profile/ProfileUI';
+import { validateDocId } from '@/lib/validators';
 
 const COVERAGE_TYPES = [
   'Inpatient (IPD)',
@@ -103,6 +104,7 @@ function HealthInsuranceForm() {
   const [visaExpiry, setVisaExpiry] = useState<string | null>(null);
   const [studentNumId, setStudentNumId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
     studentMeApi.get().then(res => {
@@ -129,9 +131,15 @@ function HealthInsuranceForm() {
     }).catch(() => {});
   }, [isEdit, id]);
 
-  const setVal = (key: keyof typeof form) => (v: string) => setForm(prev => ({ ...prev, [key]: v }));
+  const setVal = (key: keyof typeof form) => (v: string) => {
+    setForm(prev => ({ ...prev, [key]: v }));
+    setErrors(prev => ({ ...prev, [key]: null }));
+  };
   const setText = (key: keyof typeof form) =>
-    (e: React.ChangeEvent<HTMLInputElement>) => setForm(prev => ({ ...prev, [key]: e.target.value }));
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      setForm(prev => ({ ...prev, [key]: e.target.value }));
+      setErrors(prev => ({ ...prev, [key]: null }));
+    };
 
   function pickFile(side: Side, file: File) {
     if (!file.type.startsWith('image/')) {
@@ -155,12 +163,15 @@ function HealthInsuranceForm() {
 
   async function handleSave() {
     if (!studentNumId) return;
+    const errs: Record<string, string | null> = {
+      policyNo:   validateDocId(form.policyNo),
+      validUntil: form.validFrom && form.validUntil && form.validUntil <= form.validFrom
+        ? 'Coverage must end after it starts'
+        : null,
+    };
+    if (Object.values(errs).some(e => e !== null)) { setErrors(errs); return; }
     if (!form.provider.trim() || !form.policyNo.trim() || !form.coverage || !form.validFrom || !form.validUntil) {
       toast.error('Please fill in all required policy details');
-      return;
-    }
-    if (form.validUntil <= form.validFrom) {
-      toast.error('Coverage must end after it starts');
       return;
     }
     if (!previews.front) {
@@ -262,7 +273,7 @@ function HealthInsuranceForm() {
               <Field label="Insurance provider" required>
                 <input value={form.provider} onChange={setText('provider')} placeholder="e.g. company name on your card" className={inputCls} />
               </Field>
-              <Field label="Policy number" required>
+              <Field label="Policy number" required error={errors.policyNo}>
                 <input value={form.policyNo} onChange={setText('policyNo')} placeholder="As shown on the card" className={inputCls} />
               </Field>
               <Field label="Coverage type" required>
@@ -274,7 +285,7 @@ function HealthInsuranceForm() {
                   placeholder="Select coverage"
                 />
               </Field>
-              <Field label="Coverage period" required className="sm:col-span-2">
+              <Field label="Coverage period" required error={errors.validUntil} className="sm:col-span-2">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                   <DateSelect value={form.validFrom} onChange={setVal('validFrom')} placeholder="From" />
                   <span className="text-gray-400">–</span>

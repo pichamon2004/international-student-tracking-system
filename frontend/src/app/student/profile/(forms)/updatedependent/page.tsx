@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import CustomSelect from '@/components/ui/CustomSelect';
 import DateSelect from '@/components/ui/DateSelect';
 import { Field, Section, FormShell, ImageSlot, inputCls, withValue, strOptions, type Option } from '@/components/profile/FormUI';
+import { validateName, validateEmail, validatePhone, validatePastDate, validatePassportNo } from '@/lib/validators';
 
 const RELATIONSHIPS = ['Spouse', 'Child', 'Parent', 'Other'];
 const PREFIXES = ['Mr.', 'Mrs.', 'Ms.', 'Miss', 'Master'];
@@ -60,6 +61,7 @@ function DependentForm() {
   });
   const [studentNumId, setStudentNumId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
     studentMeApi.get().then(res => {
@@ -97,9 +99,15 @@ function DependentForm() {
     }).catch(() => {});
   }, [isEdit, id]);
 
-  const setVal = (key: keyof typeof form) => (v: string) => setForm(prev => ({ ...prev, [key]: v }));
+  const setVal = (key: keyof typeof form) => (v: string) => {
+    setForm(prev => ({ ...prev, [key]: v }));
+    setErrors(prev => ({ ...prev, [key]: null }));
+  };
   const setText = (key: keyof typeof form) =>
-    (e: React.ChangeEvent<HTMLInputElement>) => setForm(prev => ({ ...prev, [key]: e.target.value }));
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      setForm(prev => ({ ...prev, [key]: e.target.value }));
+      setErrors(prev => ({ ...prev, [key]: null }));
+    };
 
   function pickFile(key: UploadKey) {
     return (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -124,6 +132,16 @@ function DependentForm() {
 
   async function handleSave() {
     if (!studentNumId) return;
+    const errs: Record<string, string | null> = {
+      firstName:   validateName(form.firstName),
+      middleName:  validateName(form.middleName),
+      lastName:    validateName(form.lastName),
+      email:       validateEmail(form.email),
+      phone:       validatePhone(form.phone),
+      dateOfBirth: validatePastDate(form.dateOfBirth),
+      passportNo:  validatePassportNo(form.passportNo),
+    };
+    if (Object.values(errs).some(e => e !== null)) { setErrors(errs); return; }
     if (!form.relationship || !form.gender || !form.dateOfBirth || !form.firstName.trim() || !form.lastName.trim() || !form.nationality) {
       toast.error('Please fill in all required personal details');
       return;
@@ -163,7 +181,7 @@ function DependentForm() {
         dateOfBirth:    form.dateOfBirth,
         gender:         form.gender,
         nationality:    form.nationality,
-        passportNumber: form.passportNo.trim() || undefined,
+        passportNumber: form.passportNo.trim().toUpperCase() || undefined,
         passportExpiry: form.passportExpiry || undefined,
         visaType:       form.visaType || undefined,
         visaExpiry:     form.visaExpiry || undefined,
@@ -209,16 +227,16 @@ function DependentForm() {
           <Field label="Gender" required>
             <CustomSelect value={form.gender} onChange={setVal('gender')} options={withValue(GENDERS, form.gender)} placeholder="Select" />
           </Field>
-          <Field label="Date of birth" required>
+          <Field label="Date of birth" required error={errors.dateOfBirth}>
             <DateSelect value={form.dateOfBirth} onChange={setVal('dateOfBirth')} />
           </Field>
-          <Field label="First name" required>
+          <Field label="First name" required error={errors.firstName}>
             <input value={form.firstName} onChange={setText('firstName')} placeholder="First name" className={inputCls} />
           </Field>
-          <Field label="Middle name">
+          <Field label="Middle name" error={errors.middleName}>
             <input value={form.middleName} onChange={setText('middleName')} placeholder="If any" className={inputCls} />
           </Field>
-          <Field label="Last name" required>
+          <Field label="Last name" required error={errors.lastName}>
             <input value={form.lastName} onChange={setText('lastName')} placeholder="Last name" className={inputCls} />
           </Field>
           <Field label="Nationality" required>
@@ -230,11 +248,11 @@ function DependentForm() {
       {/* 2 · Contact */}
       <Section n={2} title="Contact" optional subtitle="Leave blank for young children.">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Field label="Email">
+          <Field label="Email" error={errors.email}>
             <input value={form.email} onChange={setText('email')} type="email" placeholder="name@example.com" className={inputCls} />
           </Field>
-          <Field label="Phone">
-            <input value={form.phone} onChange={setText('phone')} type="tel" placeholder="+66 xx xxx xxxx" className={inputCls} />
+          <Field label="Phone" error={errors.phone}>
+            <input value={form.phone} onChange={setText('phone')} type="tel" inputMode="tel" placeholder="+66 xx xxx xxxx" className={inputCls} />
           </Field>
         </div>
       </Section>
@@ -242,8 +260,8 @@ function DependentForm() {
       {/* 3 · Passport & visa */}
       <Section n={3} title="Passport & visa" subtitle="We'll remind you before either one expires.">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Field label="Passport number">
-            <input value={form.passportNo} onChange={setText('passportNo')} placeholder="e.g. UA51234567" className={inputCls} />
+          <Field label="Passport number" error={errors.passportNo}>
+            <input value={form.passportNo} onChange={e => { setForm(prev => ({ ...prev, passportNo: e.target.value.toUpperCase() })); setErrors(prev => ({ ...prev, passportNo: null })); }} placeholder="e.g. UA51234567" className={inputCls} />
           </Field>
           <Field label="Passport expiry date">
             <DateSelect value={form.passportExpiry} onChange={setVal('passportExpiry')} />

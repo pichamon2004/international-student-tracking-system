@@ -5,6 +5,7 @@ import api from '@/lib/api';
 import { useAuthStore } from '@/lib/auth';
 import toast from 'react-hot-toast';
 import { RiPencilLine, RiUserAddLine, RiArrowDownSLine, RiCheckLine, RiSearchLine, RiCloseLine } from 'react-icons/ri';
+import { validateName, validateEmail } from '@/lib/validators';
 
 interface UserRole {
   role: { id: number; code: string; name: string };
@@ -188,6 +189,7 @@ export default function UsersPage() {
   const [newName, setNewName]           = useState('');
   const [newRoleIds, setNewRoleIds]     = useState<Set<number>>(new Set());
   const [creating, setCreating]         = useState(false);
+  const [createErrors, setCreateErrors] = useState<Record<string, string | null>>({});
 
   // Edit modal
   const [editUser, setEditUser]         = useState<UserItem | null>(null);
@@ -195,6 +197,7 @@ export default function UsersPage() {
   const [editActive, setEditActive]     = useState(true);
   const [editRoleIds, setEditRoleIds]   = useState<Set<number>>(new Set());
   const [saving, setSaving]             = useState(false);
+  const [editErrors, setEditErrors]     = useState<Record<string, string | null>>({});
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -233,11 +236,16 @@ export default function UsersPage() {
     setEditRoleIds(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   const createUser = async () => {
-    if (!newEmail || !newName || newRoleIds.size === 0) return;
+    if (newRoleIds.size === 0) { toast.error('Select at least one role'); return; }
+    const errs: Record<string, string | null> = {
+      newEmail: !newEmail.trim() ? 'Email is required' : validateEmail(newEmail),
+      newName:  !newName.trim()  ? 'Name is required'  : validateName(newName),
+    };
+    if (Object.values(errs).some(e => e !== null)) { setCreateErrors(errs); return; }
     setCreating(true);
     try {
       const firstRole = roles.find(r => newRoleIds.has(r.id));
-      const res = await api.post('/users', { email: newEmail, name: newName, role: firstRole?.code });
+      const res = await api.post('/users', { email: newEmail.trim(), name: newName.trim(), role: firstRole?.code });
       const userId = res.data.data.id;
 
       // Add remaining roles (if more than 1)
@@ -248,7 +256,7 @@ export default function UsersPage() {
 
       toast.success('User created');
       setShowCreate(false);
-      setNewEmail(''); setNewName(''); setNewRoleIds(new Set());
+      setNewEmail(''); setNewName(''); setNewRoleIds(new Set()); setCreateErrors({});
       fetchUsers();
     } catch (err: any) {
       toast.error(err?.response?.data?.message ?? 'Something went wrong');
@@ -262,13 +270,19 @@ export default function UsersPage() {
     setEditName(u.name);
     setEditActive(u.isActive);
     setEditRoleIds(new Set(u.userRoles.map(ur => ur.role.id)));
+    setEditErrors({});
   };
 
   const saveUser = async () => {
     if (!editUser) return;
+    if (editName !== editUser.name) {
+      const nameErr = !editName.trim() ? 'Name is required' : validateName(editName);
+      if (nameErr) { setEditErrors({ editName: nameErr }); return; }
+    }
+    setEditErrors({});
     setSaving(true);
     try {
-      await api.put(`/users/${editUser.id}`, { name: editName, isActive: editActive });
+      await api.put(`/users/${editUser.id}`, { name: editName.trim(), isActive: editActive });
 
       const originalIds = new Set(editUser.userRoles.map(ur => ur.role.id));
 
@@ -286,7 +300,7 @@ export default function UsersPage() {
       }
 
       toast.success('User updated');
-      setEditUser(null);
+      setEditUser(null); setEditErrors({});
       fetchUsers();
     } catch (err: any) {
       toast.error(err?.response?.data?.message ?? 'Something went wrong');
@@ -441,19 +455,21 @@ export default function UsersPage() {
               <input
                 type="email"
                 value={newEmail}
-                onChange={e => setNewEmail(e.target.value)}
+                onChange={e => { setNewEmail(e.target.value); setCreateErrors(p => ({ ...p, newEmail: null })); }}
                 placeholder="example@gmail.com"
                 className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
+              {createErrors.newEmail && <p className="text-xs text-red-500">{createErrors.newEmail}</p>}
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-sm font-medium text-gray-700">Name <span className="text-red-500">*</span></label>
               <input
                 value={newName}
-                onChange={e => setNewName(e.target.value)}
+                onChange={e => { setNewName(e.target.value); setCreateErrors(p => ({ ...p, newName: null })); }}
                 placeholder="Full name"
                 className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
+              {createErrors.newName && <p className="text-xs text-red-500">{createErrors.newName}</p>}
             </div>
             <div className="flex flex-col gap-1">
               <label className="text-sm font-medium text-gray-700">Roles <span className="text-red-500">*</span></label>
@@ -461,7 +477,7 @@ export default function UsersPage() {
             </div>
 
             <div className="flex gap-3 justify-end pt-2">
-              <button onClick={() => { setShowCreate(false); setNewEmail(''); setNewName(''); setNewRoleIds(new Set()); }}
+              <button onClick={() => { setShowCreate(false); setNewEmail(''); setNewName(''); setNewRoleIds(new Set()); setCreateErrors({}); }}
                 className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">
                 Cancel
               </button>
@@ -490,9 +506,10 @@ export default function UsersPage() {
               <label className="text-sm font-medium text-gray-700">Name</label>
               <input
                 value={editName}
-                onChange={e => setEditName(e.target.value)}
+                onChange={e => { setEditName(e.target.value); setEditErrors(p => ({ ...p, editName: null })); }}
                 className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
+              {editErrors.editName && <p className="text-xs text-red-500">{editErrors.editName}</p>}
             </div>
 
             <div className="flex flex-col gap-1">
@@ -516,7 +533,7 @@ export default function UsersPage() {
             </div>
 
             <div className="flex gap-3 justify-end pt-2">
-              <button onClick={() => setEditUser(null)} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">
+              <button onClick={() => { setEditUser(null); setEditErrors({}); }} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">
                 Cancel
               </button>
               <button
