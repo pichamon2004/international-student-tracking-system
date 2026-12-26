@@ -14,6 +14,7 @@ import { authenticate } from '../middleware/auth.middleware';
 import { requireStudentOwnership, requireStudentSelf } from '../middleware/ownership.middleware';
 import { upload, uploadImage } from '../middleware/upload.middleware';
 import { asyncHandler } from '../middleware/errorHandler.middleware';
+import { dependentCreateSchema, dependentUpdateSchema, normalizePassportNumber } from '../middleware/inputSchemas';
 
 const router = Router({ mergeParams: true });
 
@@ -27,8 +28,8 @@ router.get('/:id/dependents/:depId',    requireStudentOwnership, asyncHandler(ge
 router.post('/:id/dependents/image',    requireStudentSelf, uploadImage.single('image'), asyncHandler(uploadDependentImage));
 
 // WRITE: student เท่านั้น
-router.post('/:id/dependents',          requireStudentSelf, asyncHandler(createDependent));
-router.put('/:id/dependents/:depId',    requireStudentSelf, asyncHandler(updateDependent));
+router.post('/:id/dependents',          requireStudentSelf, normalizePassportNumber, ...dependentCreateSchema, asyncHandler(createDependent));
+router.put('/:id/dependents/:depId',    requireStudentSelf, normalizePassportNumber, ...dependentUpdateSchema, asyncHandler(updateDependent));
 router.delete('/:id/dependents/:depId', requireStudentSelf, asyncHandler(deleteDependent));
 
 // Dependent documents — student อ่านได้, เขียนได้เฉพาะตัวเอง

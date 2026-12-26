@@ -5,6 +5,41 @@ import * as changeRequestService from '../services/domain/changeRequest.service'
 import { UpdateStudentDto } from '../repositories/student.repository';
 import prisma from '../utils/prisma';
 import { getForbiddenFields } from '../services/domain/studentFieldPolicy';
+import { validateName, validateEmail, validateStudentId, validatePastDate, toStr } from '../utils/validators';
+
+function validateStudentImportRow(row: Record<string, unknown>): string | null {
+  const email = toStr(row.email);
+  if (!email) return 'email is required';
+  const emailErr = validateEmail(row.email);
+  if (emailErr) return `email: ${emailErr}`;
+
+  const firstName = toStr(row.firstNameEn);
+  if (!firstName) return 'firstNameEn is required';
+  const firstErr = validateName(row.firstNameEn);
+  if (firstErr) return `firstNameEn: ${firstErr}`;
+
+  const lastName = toStr(row.lastNameEn);
+  if (!lastName) return 'lastNameEn is required';
+  const lastErr = validateName(row.lastNameEn);
+  if (lastErr) return `lastNameEn: ${lastErr}`;
+
+  if (row.middleNameEn !== undefined && row.middleNameEn !== null && toStr(row.middleNameEn) !== '') {
+    const middleErr = validateName(row.middleNameEn);
+    if (middleErr) return `middleNameEn: ${middleErr}`;
+  }
+
+  if (row.studentId !== undefined && row.studentId !== null && toStr(row.studentId) !== '') {
+    const idErr = validateStudentId(row.studentId);
+    if (idErr) return `studentId: ${idErr}`;
+  }
+
+  if (row.dateOfBirth !== undefined && row.dateOfBirth !== null && toStr(row.dateOfBirth) !== '') {
+    const dobErr = validatePastDate(row.dateOfBirth);
+    if (dobErr) return `dateOfBirth: ${dobErr}`;
+  }
+
+  return null;
+}
 
 const STARTING_SEMESTERS = ['FIRST', 'SECOND', 'SUMMER'];
 
@@ -149,50 +184,57 @@ export const rejectStudent = async (req: AuthRequest, res: Response): Promise<vo
 };
 
 export const importStudents = async (req: AuthRequest, res: Response): Promise<void> => {
-  const { rows } = req.body as {
-    rows: {
-      titleEn?: string;
-      email: string;
-      firstNameEn: string;
-      middleNameEn?: string;
-      lastNameEn: string;
-      studentId?: string;
-      nationality?: string;
-      program?: string;
-      level?: string;
-      dateOfBirth?: string;
-    }[];
-  };
+  const { rows } = req.body as { rows: Array<unknown> };
 
   if (!Array.isArray(rows) || rows.length === 0) {
     res.status(400).json({ success: false, message: 'rows array is required' });
     return;
   }
 
-  const results = await Promise.allSettled(
-    rows.map(row =>
-      studentService.createStudent({
-        titleEn: row.titleEn,
-        email: row.email,
-        firstNameEn: row.firstNameEn,
-        middleNameEn: row.middleNameEn,
-        lastNameEn: row.lastNameEn,
-        studentId: row.studentId,
-        nationality: row.nationality,
-        program: row.program,
-        level: row.level,
-        dateOfBirth: row.dateOfBirth,
-      })
-    )
-  );
+  const summary: Array<{ row: number; email: string; success: boolean; error?: string }> = [];
+  let successCount = 0;
+  let failCount = 0;
 
-  const summary = results.map((r, i) => ({
-    row: i + 1,
-    email: rows[i].email,
-    success: r.status === 'fulfilled',
-    error: r.status === 'rejected' ? (r.reason as Error).message : undefined,
-  }));
+  for (let i = 0; i < rows.length; i++) {
+    const raw = rows[i];
+    const rowNum = i + 1;
 
-  const successCount = summary.filter(s => s.success).length;
-  res.json({ success: true, data: { summary, successCount, failCount: rows.length - successCount } });
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+      summary.push({ row: rowNum, email: '', success: false, error: 'Row must be an object' });
+      failCount++;
+      continue;
+    }
+
+    const row = raw as Record<string, unknown>;
+    const email = toStr(row.email);
+
+    const validationError = validateStudentImportRow(row);
+    if (validationError) {
+      summary.push({ row: rowNum, email, success: false, error: validationError });
+      failCount++;
+      continue;
+    }
+
+    try {
+      await studentService.createStudent({
+        titleEn: toStr(row.titleEn) || undefined,
+        email,
+        firstNameEn: toStr(row.firstNameEn),
+        middleNameEn: toStr(row.middleNameEn) || undefined,
+        lastNameEn: toStr(row.lastNameEn),
+        studentId: toStr(row.studentId) || undefined,
+        nationality: toStr(row.nationality) || undefined,
+        program: toStr(row.program) || undefined,
+        level: toStr(row.level) || undefined,
+        dateOfBirth: toStr(row.dateOfBirth) || undefined,
+      });
+      summary.push({ row: rowNum, email, success: true });
+      successCount++;
+    } catch (e) {
+      summary.push({ row: rowNum, email, success: false, error: (e as Error).message });
+      failCount++;
+    }
+  }
+
+  res.json({ success: true, data: { summary, successCount, failCount } });
 };

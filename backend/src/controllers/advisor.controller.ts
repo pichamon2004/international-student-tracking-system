@@ -2,6 +2,31 @@ import { Response } from 'express';
 import { AuthRequest } from '../types';
 import * as advisorService from '../services/domain/advisor.service';
 import { UpdateAdvisorDto } from '../repositories/advisor.repository';
+import { validateName, validateEmail, validatePhone, toStr } from '../utils/validators';
+
+function validateAdvisorImportRow(row: Record<string, unknown>): string | null {
+  const email = toStr(row.email);
+  if (!email) return 'email is required';
+  const emailErr = validateEmail(row.email);
+  if (emailErr) return `email: ${emailErr}`;
+
+  const firstName = toStr(row.firstNameEn);
+  if (!firstName) return 'firstNameEn is required';
+  const firstErr = validateName(row.firstNameEn);
+  if (firstErr) return `firstNameEn: ${firstErr}`;
+
+  const lastName = toStr(row.lastNameEn);
+  if (!lastName) return 'lastNameEn is required';
+  const lastErr = validateName(row.lastNameEn);
+  if (lastErr) return `lastNameEn: ${lastErr}`;
+
+  if (row.phone !== undefined && row.phone !== null && toStr(row.phone) !== '') {
+    const phoneErr = validatePhone(row.phone);
+    if (phoneErr) return `phone: ${phoneErr}`;
+  }
+
+  return null;
+}
 
 export const getAdvisors = async (_req: AuthRequest, res: Response): Promise<void> => {
   const advisors = await advisorService.getAdvisors();
@@ -87,44 +112,54 @@ export const uploadPhotoForAdvisor = async (req: AuthRequest, res: Response): Pr
 };
 
 export const importAdvisors = async (req: AuthRequest, res: Response): Promise<void> => {
-  const { rows } = req.body as {
-    rows: {
-      email: string;
-      titleEn?: string;
-      firstNameEn: string;
-      lastNameEn: string;
-      nationality?: string;
-      phone?: string;
-      position?: string;
-    }[];
-  };
+  const { rows } = req.body as { rows: Array<unknown> };
 
   if (!Array.isArray(rows) || rows.length === 0) {
     res.status(400).json({ success: false, message: 'rows array is required' });
     return;
   }
 
-  const results = await Promise.allSettled(
-    rows.map(row =>
-      advisorService.createAdvisor({
-        email: row.email,
-        titleEn: row.titleEn,
-        firstNameEn: row.firstNameEn,
-        lastNameEn: row.lastNameEn,
-        nationality: row.nationality,
-        phone: row.phone,
-        position: row.position,
-      })
-    )
-  );
+  const summary: Array<{ row: number; email: string; success: boolean; error?: string }> = [];
+  let successCount = 0;
+  let failCount = 0;
 
-  const summary = results.map((r, i) => ({
-    row: i + 1,
-    email: rows[i].email,
-    success: r.status === 'fulfilled',
-    error: r.status === 'rejected' ? (r.reason as Error).message : undefined,
-  }));
+  for (let i = 0; i < rows.length; i++) {
+    const raw = rows[i];
+    const rowNum = i + 1;
 
-  const successCount = summary.filter(s => s.success).length;
-  res.json({ success: true, data: { summary, successCount, failCount: rows.length - successCount } });
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+      summary.push({ row: rowNum, email: '', success: false, error: 'Row must be an object' });
+      failCount++;
+      continue;
+    }
+
+    const row = raw as Record<string, unknown>;
+    const email = toStr(row.email);
+
+    const validationError = validateAdvisorImportRow(row);
+    if (validationError) {
+      summary.push({ row: rowNum, email, success: false, error: validationError });
+      failCount++;
+      continue;
+    }
+
+    try {
+      await advisorService.createAdvisor({
+        email,
+        titleEn: toStr(row.titleEn) || undefined,
+        firstNameEn: toStr(row.firstNameEn),
+        lastNameEn: toStr(row.lastNameEn),
+        nationality: toStr(row.nationality) || undefined,
+        phone: toStr(row.phone) || undefined,
+        position: toStr(row.position) || undefined,
+      });
+      summary.push({ row: rowNum, email, success: true });
+      successCount++;
+    } catch (e) {
+      summary.push({ row: rowNum, email, success: false, error: (e as Error).message });
+      failCount++;
+    }
+  }
+
+  res.json({ success: true, data: { summary, successCount, failCount } });
 };

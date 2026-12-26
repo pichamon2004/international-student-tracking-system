@@ -4,6 +4,7 @@ import { authenticate } from '../middleware/auth.middleware';
 import { requireStudentOwnership, requireStudentSelf } from '../middleware/ownership.middleware';
 import { uploadImage, uploadImageLarge } from '../middleware/upload.middleware';
 import { asyncHandler } from '../middleware/errorHandler.middleware';
+import { passportCreateSchema, passportUpdateSchema, normalizePassportNumber } from '../middleware/inputSchemas';
 
 const router = Router();
 
@@ -15,8 +16,8 @@ router.post('/:id/passport/image', authenticate, requireStudentSelf, uploadImage
 router.post('/:id/passport/scan', authenticate, requireStudentOwnership, uploadImageLarge.single('image'), asyncHandler(scanPassport));
 
 // WRITE: student เท่านั้น
-router.post('/:id/passport', authenticate, requireStudentSelf, asyncHandler(createPassport));
+router.post('/:id/passport', authenticate, requireStudentSelf, normalizePassportNumber, ...passportCreateSchema, asyncHandler(createPassport));
 router.put('/:id/passport/:passportId/current', authenticate, requireStudentSelf, asyncHandler(setCurrentPassport));
-router.put('/:id/passport/:passportId', authenticate, requireStudentSelf, asyncHandler(updatePassport));
+router.put('/:id/passport/:passportId', authenticate, requireStudentSelf, normalizePassportNumber, ...passportUpdateSchema, asyncHandler(updatePassport));
 
 export default router;

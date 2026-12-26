@@ -9,7 +9,14 @@ export function validate(schema: ValidationChain[]) {
     (req: Request, res: Response, next: NextFunction) => {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
-        res.status(400).json({ success: false, errors: errors.array() });
+        const errs = errors.array() as Array<{ path?: string; param?: string; msg: string }>;
+        const first = errs[0];
+        const field = first?.path ?? first?.param ?? 'field';
+        res.status(400).json({
+          success: false,
+          message: `${field}: ${first?.msg ?? 'Invalid value'}`,
+          errors: errs,
+        });
         return;
       }
       next();

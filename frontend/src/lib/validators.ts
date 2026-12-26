@@ -14,7 +14,7 @@ function isValidDateStr(s: string): boolean {
   return d.getFullYear() === y && d.getMonth() + 1 === m && d.getDate() === day;
 }
 
-const nameCharRE = new RegExp("^[\\p{L}\\p{M}\\s.\\-'\\u2018\\u2019]+$", "u");
+const nameCharRE = new RegExp("^[\\p{L}\\p{M}\\s.,\\-'\\u2018\\u2019]+$", "u");
 
 export function validateName(v: unknown): string | null {
   const s = str(v);
