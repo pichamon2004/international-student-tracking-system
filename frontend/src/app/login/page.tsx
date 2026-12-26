@@ -42,7 +42,7 @@ function LoginContent() {
 
         {/* Logo */}
         <div className="flex items-center">
-          <img src="./logo.png" alt="logo" width={280} height={96} />
+          <img src="/logo.png" alt="logo" width={280} height={96} />
         </div>
 
         <div className="flex flex-col items-center w-full gap-6 px-8 md:px-16 pb-10">

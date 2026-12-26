@@ -142,7 +142,7 @@ export function ImageSlot({ title, hint, preview, inputRef, onPick, onClear, asp
           </button>
         </div>
       )}
-      <input ref={inputRef} type="file" accept="image/*" onChange={onPick} className="hidden" />
+      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={onPick} className="hidden" />
     </div>
   );
 }

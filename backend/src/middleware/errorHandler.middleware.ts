@@ -40,7 +40,7 @@ export const errorHandler = (
   // Multer errors (file upload)
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      res.status(413).json({ success: false, message: 'File too large — maximum size is 20 MB' });
+      res.status(413).json({ success: false, message: 'File is too large' });
       return;
     }
     res.status(400).json({ success: false, message: err.message });

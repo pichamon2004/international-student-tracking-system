@@ -356,7 +356,7 @@ function VisaForm() {
                       </button>
                     )}
                   </div>
-                  <input ref={refs[key]} type="file" accept="image/*" onChange={handleFile(key)} className="hidden" />
+                  <input ref={refs[key]} type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFile(key)} className="hidden" />
                 </div>
               ))}
             </div>

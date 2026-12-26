@@ -271,7 +271,7 @@ export default function PersonalPage() {
                   <FiUpload size={14} /> Change Photo
                 </button>
               )}
-              <input ref={fileRef} type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhoto} className="hidden" />
             </div>
           </div>
 

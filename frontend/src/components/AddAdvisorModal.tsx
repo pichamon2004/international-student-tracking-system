@@ -111,7 +111,7 @@ export default function AddAdvisorModal({ onSave, onClose }: Props) {
                 <RiCameraLine size={15} />
                 Upload New Photo
               </button>
-              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhoto} />
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handlePhoto} />
             </div>
 
             {/* Grid fields */}

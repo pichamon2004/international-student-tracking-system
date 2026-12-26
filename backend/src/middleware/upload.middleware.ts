@@ -7,18 +7,18 @@ const storage = multer.memoryStorage();
 const imageFilter = (_req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   const allowed = /^image\/(jpeg|jpg|png|webp)$/;
   if (allowed.test(file.mimetype)) cb(null, true);
-  else cb(new Error('Only JPEG, PNG, and WebP images are allowed'));
+  else cb(Object.assign(new Error('Only JPEG, PNG, and WebP images are allowed'), { statusCode: 400 }));
 };
 
 const pdfFilter = (_req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   if (file.mimetype === 'application/pdf') cb(null, true);
-  else cb(new Error('Only PDF files are allowed'));
+  else cb(Object.assign(new Error('Only PDF files are allowed'), { statusCode: 400 }));
 };
 
 const anyFilter = (_req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   const allowed = /^(image\/(jpeg|jpg|png|webp)|application\/pdf)$/;
   if (allowed.test(file.mimetype)) cb(null, true);
-  else cb(new Error('Only images (JPEG, PNG, WebP) and PDF files are allowed'));
+  else cb(Object.assign(new Error('Only images (JPEG, PNG, WebP) and PDF files are allowed'), { statusCode: 400 }));
 };
 
 // ─── Multer instances ─────────────────────────────────────────────────────────

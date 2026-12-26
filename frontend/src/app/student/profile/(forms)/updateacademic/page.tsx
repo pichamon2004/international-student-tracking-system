@@ -241,7 +241,7 @@ function AcademicForm() {
                 <span className="text-sm font-semibold text-primary">{pages.length ? 'Add page' : 'Add pages'}</span>
                 <span className="text-[11px] text-gray-500">Click or drag files here</span>
               </button>
-              <input ref={fileRef} type="file" accept="image/*,.pdf" multiple className="hidden"
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,.pdf" multiple className="hidden"
                 onChange={e => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
             </div>
           </Section>
