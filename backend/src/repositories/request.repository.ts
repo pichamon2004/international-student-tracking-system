@@ -82,7 +82,7 @@ export const findByIdWithStudent = (id: number) =>
       student: {
         select: {
           userId: true, email: true, firstNameEn: true, lastNameEn: true,
-          advisor: { select: { userId: true, user: { select: { email: true, isActive: true } } } },
+          advisor: { select: { userId: true, isActive: true, user: { select: { email: true, isActive: true } } } },
         },
       },
     },

@@ -292,7 +292,7 @@ export const updateRequestStatus = async (
         { statusCode: 400, code: 'NO_ADVISOR' }
       );
     }
-    if (!advisor.user.isActive) {
+    if (!advisor.isActive || !advisor.user.isActive) {
       throw Object.assign(
         new Error("This student's advisor account is suspended. Assign an active advisor before sending the request."),
         { statusCode: 400, code: 'ADVISOR_INACTIVE' }
