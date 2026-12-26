@@ -14,6 +14,7 @@ import { createNotification, createNotifications } from '../notification.service
 import { sendEmail, frontendLink } from '../external/email.service';
 import * as fileService from './file.service';
 import { assertCanViewStudentRequests } from './requestAccess';
+import { canSetStatus, canTransition } from './requestTransitions';
 import { escapeHtml } from '../../utils/htmlPdf';
 
 type AttachmentRow = { fileId: number; file: { id: number; storageKey: string } };
@@ -272,17 +273,30 @@ export const updateRequestStatus = async (
   userId?: number,
   files?: Express.Multer.File[]
 ) => {
+  if (userId === undefined || !userRole) {
+    throw Object.assign(new Error('Unauthorized'), { statusCode: 401 });
+  }
+
   const existing = await requestRepository.findByIdWithStudent(requestId);
   if (!existing) {
     throw Object.assign(new Error('Request not found'), { statusCode: 404 });
   }
-  if (existing.status === 'CANCEL_REQUESTED') throw cancellationPendingError();
 
+  // Who may act, then whether the request is at the step they act on — all
+  // before any document, signature, upload or notification is touched.
+  if (!canSetStatus(userRole, dto.status)) {
+    throw Object.assign(new Error('Your role cannot set this status'), { statusCode: 403 });
+  }
+  await assertCanViewStudentRequests(existing.studentId, userRole, userId);
   if (dto.status === 'DEAN_APPROVED' || dto.status === 'DEAN_REJECTED') {
     await deanDelegationService.assertCanActAsDean(userId, userRole);
-    if (existing.status !== 'FORWARDED_TO_DEAN') {
-      throw Object.assign(new Error('This request is not awaiting the dean'), { statusCode: 409 });
-    }
+  }
+  if (existing.status === 'CANCEL_REQUESTED') throw cancellationPendingError();
+  if (!canTransition(existing.status, dto.status, userRole)) {
+    throw Object.assign(
+      new Error(`This request can't move from ${existing.status} to ${dto.status}. Refresh the page and try again.`),
+      { statusCode: 409 }
+    );
   }
 
   if (dto.status === 'FORWARDED_TO_ADVISOR') {

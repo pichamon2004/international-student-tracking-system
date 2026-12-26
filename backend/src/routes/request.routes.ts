@@ -21,7 +21,7 @@ router.put('/:id',         authenticate, requireRole('STUDENT'), auditLog({ enti
 router.post('/:id/cancel', authenticate, requireRole('STUDENT'), auditLog({ entity: 'Request' }), asyncHandler(requestCancel));
 
 // STAFF อนุมัติ/ปฏิเสธคำขอยกเลิก
-router.post('/:id/cancel/review', authenticate, requirePermission('REQUEST_MANAGEMENT.edit'),
+router.post('/:id/cancel/review', authenticate, requireRole('STAFF'), requirePermission('REQUEST_MANAGEMENT.edit'),
   auditLog({ entity: 'Request' }), asyncHandler(reviewCancel));
 
 // STAFF/ADVISOR เปลี่ยน status
