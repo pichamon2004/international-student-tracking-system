@@ -14,6 +14,7 @@ import { createNotification, createNotifications } from '../notification.service
 import { sendEmail, frontendLink } from '../external/email.service';
 import * as fileService from './file.service';
 import { assertCanViewStudentRequests } from './requestAccess';
+import { escapeHtml } from '../../utils/htmlPdf';
 
 type AttachmentRow = { fileId: number; file: { id: number; storageKey: string } };
 
@@ -382,9 +383,9 @@ export const updateRequestStatus = async (
       sendEmail(
         existing.student.email,
         `Request Status Updated — ${existing.title}`,
-        `<p>Dear ${studentName},</p>
-         <p>Your request <strong>"${existing.title}"</strong> has been <strong>${label}</strong>.</p>
-         ${dto.comment ? `<p>Comment: ${dto.comment}</p>` : ''}
+        `<p>Dear ${escapeHtml(studentName)},</p>
+         <p>Your request <strong>"${escapeHtml(existing.title)}"</strong> has been <strong>${label}</strong>.</p>
+         ${dto.comment ? `<p>Comment: ${escapeHtml(dto.comment)}</p>` : ''}
          <p>Please log in to the IST system to view the details.</p>`
       ).catch(console.error);
     }
@@ -448,9 +449,9 @@ const notifyNextApprover = async (
   await sendEmail(
     recipient.email,
     `[IST] Request Awaiting Your Review — ${request.title}`,
-    `<p>Dear ${roleLabel},</p>
-     <p>${message}</p>
-     ${comment ? `<p>Comment from staff: ${comment}</p>` : ''}
+    `<p>Dear ${escapeHtml(roleLabel)},</p>
+     <p>${escapeHtml(message)}</p>
+     ${comment ? `<p>Comment from staff: ${escapeHtml(comment)}</p>` : ''}
      ${url
        ? `<p><a href="${url}">Open the request</a></p>`
        : '<p>Please log in to the IST system to review it.</p>'}`
@@ -528,8 +529,8 @@ export const followUp = async (requestId: number) => {
       .map(r => sendEmail(
         r.email,
         `[IST] Follow-up Reminder — ${request.title}`,
-        `<p>Dear ${roleLabel},</p>
-         <p>${message}</p>
+        `<p>Dear ${escapeHtml(roleLabel)},</p>
+         <p>${escapeHtml(message)}</p>
          ${url
            ? `<p><a href="${url}">Open the request</a></p>`
            : '<p>Please log in to the IST system to take action.</p>'}`
@@ -634,7 +635,7 @@ export const requestCancel = async (requestId: number, reason: string, userId?: 
             u.email,
             `[IST] Cancellation Requested — ${existing.title}`,
             `<p>Dear Staff,</p>
-             <p>${message}</p>
+             <p>${escapeHtml(message)}</p>
              <p>Please log in to the IST system to approve or reject the cancellation.</p>`
           ))
       );
@@ -693,9 +694,9 @@ export const reviewCancel = async (
     sendEmail(
       existing.student.email,
       `Cancellation ${dto.approve ? 'Approved' : 'Rejected'} — ${existing.title}`,
-      `<p>Dear ${studentName},</p>
-       <p>Your cancellation request for <strong>"${existing.title}"</strong> has been <strong>${label}</strong>.</p>
-       ${dto.note ? `<p>Comment: ${dto.note}</p>` : ''}
+      `<p>Dear ${escapeHtml(studentName)},</p>
+       <p>Your cancellation request for <strong>"${escapeHtml(existing.title)}"</strong> has been <strong>${label}</strong>.</p>
+       ${dto.note ? `<p>Comment: ${escapeHtml(dto.note)}</p>` : ''}
        ${dto.approve ? '' : '<p>Your request will continue through the normal approval process.</p>'}
        <p>Please log in to the IST system to view the details.</p>`
     ).catch(console.error);
