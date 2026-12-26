@@ -1,6 +1,6 @@
 import * as studentRepository from '../../repositories/student.repository';
 import * as emailTemplateRepository from '../../repositories/emailTemplate.repository';
-import { sendEmail, applyTemplateVariables } from '../external/email.service';
+import { sendEmailOrThrow, applyTemplateVariables } from '../external/email.service';
 
 type StudentForEmail = NonNullable<Awaited<ReturnType<typeof studentRepository.findByIdForEmail>>>;
 
@@ -74,7 +74,7 @@ export const sendEmailToStudent = async (
   const subject   = applyTemplateVariables(template.subject, variables);
   const body      = applyTemplateVariables(template.body, variables);
 
-  await sendEmail(recipientEmail, subject, body);
+  await sendEmailOrThrow(recipientEmail, subject, body);
   return { recipient: recipientEmail, variables };
 };
 
@@ -91,7 +91,7 @@ export const sendCustomEmailToStudent = async (
     throw Object.assign(new Error('Student has no email address'), { statusCode: 400 });
   }
 
-  await sendEmail(recipientEmail, subject, html);
+  await sendEmailOrThrow(recipientEmail, subject, html);
   return { recipient: recipientEmail };
 };
 

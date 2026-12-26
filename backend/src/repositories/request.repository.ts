@@ -79,7 +79,12 @@ export const findByIdWithStudent = (id: number) =>
   prisma.request.findUnique({
     where:   { id },
     include: {
-      student: { select: { userId: true, email: true, firstNameEn: true, lastNameEn: true } },
+      student: {
+        select: {
+          userId: true, email: true, firstNameEn: true, lastNameEn: true,
+          advisor: { select: { userId: true, user: { select: { email: true, isActive: true } } } },
+        },
+      },
     },
   });
 

@@ -123,7 +123,8 @@ export default function StaffRequestDetailPage() {
         toast.error('Please fill in the document fields before approving');
         return;
       }
-      toast.error('Failed to update status');
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg || 'Failed to update status');
     } finally {
       setSubmittingStatus(null);
     }
@@ -205,9 +206,11 @@ export default function StaffRequestDetailPage() {
     setFollowingUp(true);
     try {
       const res = await requestApi.followUp(req.id);
-      toast.success(res.data.message);
-    } catch {
-      toast.error('Failed to send follow-up reminder');
+      if (res.data.data.emailFailed) toast(res.data.message, { icon: '⚠️' });
+      else toast.success(res.data.message);
+    } catch (e) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg || 'Failed to send follow-up reminder');
     } finally {
       setFollowingUp(false);
     }
