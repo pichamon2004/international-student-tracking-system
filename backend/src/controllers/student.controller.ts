@@ -4,6 +4,7 @@ import * as studentService from '../services/domain/student.service';
 import * as changeRequestService from '../services/domain/changeRequest.service';
 import { UpdateStudentDto } from '../repositories/student.repository';
 import prisma from '../utils/prisma';
+import { getForbiddenFields } from '../services/domain/studentFieldPolicy';
 
 const STARTING_SEMESTERS = ['FIRST', 'SECOND', 'SUMMER'];
 
@@ -51,6 +52,16 @@ export const createStudent = async (req: AuthRequest, res: Response): Promise<vo
 
 export const updateStudent = async (req: AuthRequest, res: Response): Promise<void> => {
   const studentDbId = parseInt(req.params.id);
+
+  const forbidden = getForbiddenFields(req.user?.activeRole, req.body);
+  if (forbidden === null) {
+    res.status(403).json({ success: false, message: 'Access denied' });
+    return;
+  }
+  if (forbidden.length > 0) {
+    res.status(403).json({ success: false, message: `Cannot update: ${forbidden.join(', ')}` });
+    return;
+  }
 
   if (req.user?.activeRole === 'STUDENT') {
     const currentStudent = await prisma.student.findUnique({ where: { id: studentDbId } });
