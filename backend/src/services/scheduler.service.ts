@@ -179,7 +179,7 @@ export function startScheduler() {
       checkHealthInsuranceExpiry(),
       checkDependentExpiry(),
     ]);
-  });
+  }, { timezone: 'Asia/Bangkok' });
 
-  console.log('✅ Scheduler started — daily expiry checks at 08:00');
+  console.log('✅ Scheduler started — daily expiry checks at 08:00 Asia/Bangkok');
 }
