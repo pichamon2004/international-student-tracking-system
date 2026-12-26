@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // Layout effects only run in the browser; on the server this avoids React's SSR warning
 const useBrowserLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -16,6 +16,10 @@ export function useFitPageSize<T extends HTMLElement>(options: { fallbackRowHeig
   const { fallbackRowHeight = 53, minRows = 3 } = options;
   const [box, setBox] = useState<T | null>(null);
   const [pageSize, setPageSize] = useState(8);
+  // The smallest page size found not to fit in the current area. Showing one more
+  // row can change the row heights (a wide row makes the others wrap), so without
+  // this limit the size could flip between two values forever.
+  const tooMany = useRef({ area: '', size: Infinity });
 
   const measure = useCallback(() => {
     if (!box) return;
@@ -24,8 +28,12 @@ export function useFitPageSize<T extends HTMLElement>(options: { fallbackRowHeig
     const headHeight = head?.getBoundingClientRect().height ?? 0;
     const rowHeight = row?.getBoundingClientRect().height || fallbackRowHeight;
     const rows = Math.floor((box.clientHeight - headHeight) / rowHeight);
-    setPageSize(Math.max(minRows, rows));
-  }, [box, fallbackRowHeight, minRows]);
+    const next = Math.max(minRows, rows);
+    const area = `${box.offsetWidth}x${window.innerHeight}`;
+    if (tooMany.current.area !== area) tooMany.current = { area, size: Infinity };
+    if (next < pageSize) tooMany.current.size = Math.min(tooMany.current.size, pageSize);
+    setPageSize(next < pageSize ? next : Math.max(pageSize, Math.min(next, tooMany.current.size - 1)));
+  }, [box, fallbackRowHeight, minRows, pageSize]);
 
   // Re-measure after every render (rows may have appeared) and whenever the area resizes
   useBrowserLayoutEffect(measure);
