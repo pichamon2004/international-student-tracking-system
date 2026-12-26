@@ -96,8 +96,9 @@ export default function EmailTemplateModal({ template, isCreate, allVariables, o
       }
       await onTest(template.id, testEmail.trim(), sampleVars);
       toast.success(`Test email sent to ${testEmail.trim()}`);
-    } catch {
-      toast.error('Failed to send test email');
+    } catch (e) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg || 'Failed to send test email');
     } finally {
       setSendingTest(false);
     }

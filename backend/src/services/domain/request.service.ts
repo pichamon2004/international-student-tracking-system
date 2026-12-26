@@ -11,9 +11,10 @@ import * as generatedDocRepository from '../../repositories/generatedDoc.reposit
 import * as deanDelegationService from './deanDelegation.service';
 import * as generatedDocService from './generatedDoc.service';
 import { createNotification, createNotifications } from '../notification.service';
-import { sendEmail } from '../external/email.service';
+import { sendEmail, frontendLink } from '../external/email.service';
 import * as fileService from './file.service';
 import { assertCanViewStudentRequests } from './requestAccess';
+import { escapeHtml } from '../../utils/htmlPdf';
 
 type AttachmentRow = { fileId: number; file: { id: number; storageKey: string } };
 
@@ -284,6 +285,22 @@ export const updateRequestStatus = async (
     }
   }
 
+  if (dto.status === 'FORWARDED_TO_ADVISOR') {
+    const advisor = existing.student.advisor;
+    if (!advisor) {
+      throw Object.assign(
+        new Error('This student has no advisor yet. Assign an advisor before sending the request.'),
+        { statusCode: 400, code: 'NO_ADVISOR' }
+      );
+    }
+    if (!advisor.isActive || !advisor.user.isActive) {
+      throw Object.assign(
+        new Error("This student's advisor account is suspended. Assign an active advisor before sending the request."),
+        { statusCode: 400, code: 'ADVISOR_INACTIVE' }
+      );
+    }
+  }
+
   const staffData = dto.status === 'STAFF_APPROVED' ? await resolveStaffData(existing, dto.staffData) : undefined;
 
   const signingRole = APPROVAL_SIGNING_ROLE[dto.status];
@@ -366,15 +383,79 @@ export const updateRequestStatus = async (
       sendEmail(
         existing.student.email,
         `Request Status Updated — ${existing.title}`,
-        `<p>Dear ${studentName},</p>
-         <p>Your request <strong>"${existing.title}"</strong> has been <strong>${label}</strong>.</p>
-         ${dto.comment ? `<p>Comment: ${dto.comment}</p>` : ''}
+        `<p>Dear ${escapeHtml(studentName)},</p>
+         <p>Your request <strong>"${escapeHtml(existing.title)}"</strong> has been <strong>${label}</strong>.</p>
+         ${dto.comment ? `<p>Comment: ${escapeHtml(dto.comment)}</p>` : ''}
          <p>Please log in to the IST system to view the details.</p>`
       ).catch(console.error);
     }
   }
 
+  // The next approver hears about it too. A failure here is only logged — the
+  // status change has already been saved.
+  if (dto.status === 'FORWARDED_TO_ADVISOR' || dto.status === 'FORWARDED_TO_DEAN') {
+    notifyNextApprover(existing, dto.status, dto.comment).catch(console.error);
+  }
+
   return presentAttachments(updated);
+};
+
+type RequestWithStudent = NonNullable<Awaited<ReturnType<typeof requestRepository.findByIdWithStudent>>>;
+
+const notifyNextApprover = async (
+  request: RequestWithStudent,
+  status: 'FORWARDED_TO_ADVISOR' | 'FORWARDED_TO_DEAN',
+  comment?: string
+) => {
+  let recipient: { userId: number; email: string | null };
+  let roleLabel: string;
+  let path: string;
+
+  if (status === 'FORWARDED_TO_ADVISOR') {
+    const advisor = request.student.advisor;
+    if (!advisor) return; // checked before the status changed
+    recipient = { userId: advisor.userId, email: advisor.user.email };
+    roleLabel = 'Advisor';
+    path = `/advisor/request/${request.id}`;
+  } else {
+    const signatory = await deanDelegationService.getActiveSignatory().catch((err: unknown) => {
+      console.warn(`[Request ${request.id}] Forwarded to dean, but no dean or acting delegate was found:`,
+        err instanceof Error ? err.message : err);
+      return null;
+    });
+    if (!signatory) return;
+    const user = await prisma.user.findUnique({ where: { id: signatory.id }, select: { email: true } });
+    recipient = { userId: signatory.id, email: user?.email ?? null };
+    roleLabel = signatory.isDelegated ? `${signatory.position ?? 'Vice Dean'} (acting for the Dean)` : 'Dean';
+    path = `/dean/request/${request.id}`;
+  }
+
+  const studentName = [request.student.firstNameEn, request.student.lastNameEn].filter(Boolean).join(' ') || 'A student';
+  const message = `The request "${request.title}" from ${studentName} is waiting for your review.`;
+
+  await createNotification({
+    userId: recipient.userId,
+    type: 'REQUEST_UPDATE',
+    title: 'Request Awaiting Your Review',
+    message,
+    link: path,
+  }).catch(console.error);
+
+  if (!recipient.email) {
+    console.warn(`[Request ${request.id}] ${roleLabel} has no email address — notified in the system only`);
+    return;
+  }
+  const url = frontendLink(path);
+  await sendEmail(
+    recipient.email,
+    `[IST] Request Awaiting Your Review — ${request.title}`,
+    `<p>Dear ${escapeHtml(roleLabel)},</p>
+     <p>${escapeHtml(message)}</p>
+     ${comment ? `<p>Comment from staff: ${escapeHtml(comment)}</p>` : ''}
+     ${url
+       ? `<p><a href="${url}">Open the request</a></p>`
+       : '<p>Please log in to the IST system to review it.</p>'}`
+  );
 };
 
 // ── follow-up reminder ──────────────────────────────────────────────
@@ -441,19 +522,24 @@ export const followUp = async (requestId: number) => {
     link,
   });
 
-  await Promise.all(
+  const url = frontendLink(link);
+  const results = await Promise.all(
     recipients
       .filter((r): r is { userId: number; email: string } => !!r.email)
       .map(r => sendEmail(
         r.email,
         `[IST] Follow-up Reminder — ${request.title}`,
-        `<p>Dear ${roleLabel},</p>
-         <p>${message}</p>
-         <p>Please log in to the IST system to take action.</p>`
+        `<p>Dear ${escapeHtml(roleLabel)},</p>
+         <p>${escapeHtml(message)}</p>
+         ${url
+           ? `<p><a href="${url}">Open the request</a></p>`
+           : '<p>Please log in to the IST system to take action.</p>'}`
       ))
   );
+  // Any email that should have gone out but didn't — the in-system notification still did
+  const emailFailed = results.some(r => !r.ok);
 
-  return { roleLabel, notifiedCount: recipients.length };
+  return { roleLabel, notifiedCount: recipients.length, emailFailed };
 };
 
 // ── student edit ────────────────────────────────────────────────────
@@ -549,7 +635,7 @@ export const requestCancel = async (requestId: number, reason: string, userId?: 
             u.email,
             `[IST] Cancellation Requested — ${existing.title}`,
             `<p>Dear Staff,</p>
-             <p>${message}</p>
+             <p>${escapeHtml(message)}</p>
              <p>Please log in to the IST system to approve or reject the cancellation.</p>`
           ))
       );
@@ -608,9 +694,9 @@ export const reviewCancel = async (
     sendEmail(
       existing.student.email,
       `Cancellation ${dto.approve ? 'Approved' : 'Rejected'} — ${existing.title}`,
-      `<p>Dear ${studentName},</p>
-       <p>Your cancellation request for <strong>"${existing.title}"</strong> has been <strong>${label}</strong>.</p>
-       ${dto.note ? `<p>Comment: ${dto.note}</p>` : ''}
+      `<p>Dear ${escapeHtml(studentName)},</p>
+       <p>Your cancellation request for <strong>"${escapeHtml(existing.title)}"</strong> has been <strong>${label}</strong>.</p>
+       ${dto.note ? `<p>Comment: ${escapeHtml(dto.note)}</p>` : ''}
        ${dto.approve ? '' : '<p>Your request will continue through the normal approval process.</p>'}
        <p>Please log in to the IST system to view the details.</p>`
     ).catch(console.error);

@@ -38,8 +38,9 @@ export default function FollowUpModal({ studentDbId, studentName, alertType, onC
       await studentApi.sendEmail(studentDbId, selectedId);
       toast.success('Follow-up email sent');
       onClose();
-    } catch {
-      toast.error('Failed to send email');
+    } catch (e) {
+      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg || 'Failed to send email');
     } finally {
       setSending(false);
     }

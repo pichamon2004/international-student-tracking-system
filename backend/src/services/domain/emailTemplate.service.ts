@@ -1,6 +1,6 @@
 import sanitizeHtml from 'sanitize-html';
 import * as emailTemplateRepository from '../../repositories/emailTemplate.repository';
-import { sendEmail, applyTemplateVariables } from '../external/email.service';
+import { sendEmailOrThrow, applyTemplateVariables } from '../external/email.service';
 
 const sanitizeOptions: sanitizeHtml.IOptions = {
   allowedTags: sanitizeHtml.defaults.allowedTags.concat([
@@ -84,5 +84,5 @@ export const testEmailTemplate = async (
   const vars: Record<string, string> = variables || {};
   const subject = applyTemplateVariables(template.subject, vars);
   const body = applyTemplateVariables(template.body, vars);
-  await sendEmail(to, subject, body);
+  await sendEmailOrThrow(to, subject, body);
 };

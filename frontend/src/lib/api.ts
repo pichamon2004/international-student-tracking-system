@@ -195,7 +195,7 @@ export const requestApi = {
     return api.put<{ success: boolean; data: ApiRequest }>(`/requests/${id}/status`, { status, comment, staffData: staffJson });
   },
   followUp: (id: number) =>
-    api.post<{ success: boolean; message: string; data: { roleLabel: string; notifiedCount: number } }>(`/requests/${id}/follow-up`),
+    api.post<{ success: boolean; message: string; data: { roleLabel: string; notifiedCount: number; emailFailed: boolean } }>(`/requests/${id}/follow-up`),
 };
 
 // ── Students ───────────────────────────────────────────────────

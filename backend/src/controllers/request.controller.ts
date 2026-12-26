@@ -59,7 +59,10 @@ export const updateRequestStatus = async (req: AuthRequest, res: Response): Prom
 // POST /api/requests/:id/follow-up
 export const followUpRequest = async (req: AuthRequest, res: Response): Promise<void> => {
   const result = await requestService.followUp(parseInt(req.params.id));
-  res.json({ success: true, message: `Follow-up reminder sent to ${result.roleLabel}`, data: result });
+  const message = result.emailFailed
+    ? `${result.roleLabel} was notified in the system, but the reminder email could not be sent.`
+    : `Follow-up reminder sent to ${result.roleLabel}`;
+  res.json({ success: true, message, data: result });
 };
 
 // PUT /api/requests/:id  (student edits own PENDING request)

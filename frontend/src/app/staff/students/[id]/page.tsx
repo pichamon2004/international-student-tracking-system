@@ -10,6 +10,7 @@ import { BsPeopleFill } from 'react-icons/bs';
 import Button from '@/components/ui/Button';
 import { RenewalDetailModal, type RenewalModalData } from '@/components/RenewalDetailModal';
 import CustomSelect from '@/components/ui/CustomSelect';
+import FollowUpModal from '@/components/FollowUpModal';
 import DateSelect from '@/components/ui/DateSelect';
 import { STARTING_SEMESTER_OPTIONS, semesterLabel } from '@/lib/semester';
 
@@ -667,6 +668,7 @@ export default function StaffStudentDetailPage() {
   const [academicDocs, setAcademicDocs] = useState<ApiAcademicDocument[]>([]);
   const [loading, setLoading] = useState(true);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [showFollowUp, setShowFollowUp] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -857,7 +859,7 @@ export default function StaffStudentDetailPage() {
               <p className="text-sm text-red-600 font-medium">
                 Missing {missingCount} item{missingCount !== 1 ? 's' : ''}
               </p>
-              <Button variant="warning" label="Follow Up" onClick={() => {}} />
+              <Button variant="warning" label="Follow Up" onClick={() => setShowFollowUp(true)} />
             </div>
           ) : (
             <div className="bg-green-50 border border-green-200 rounded-2xl p-4">
@@ -1264,6 +1266,15 @@ export default function StaffStudentDetailPage() {
         <RegistrationRejectModal
           onClose={() => setApproval('idle')}
           onConfirm={handleReject}
+        />
+      )}
+
+      {showFollowUp && (
+        <FollowUpModal
+          studentDbId={numId}
+          studentName={rawName || student.studentId || 'Student'}
+          alertType={missingCount > 0 ? `Missing ${missingCount} item${missingCount !== 1 ? 's' : ''}` : 'Profile follow-up'}
+          onClose={() => setShowFollowUp(false)}
         />
       )}
 
