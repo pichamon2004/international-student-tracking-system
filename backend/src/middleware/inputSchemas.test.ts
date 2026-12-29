@@ -6,6 +6,7 @@ import {
   studentCreateSchema, studentUpdateSchema,
   passportCreateSchema, passportUpdateSchema,
   userCreateSchema, advisorUpdateSchema, userUpdateSchema,
+  dependentCreateSchema, dependentUpdateSchema,
 } from './inputSchemas';
 
 type Middleware = (req: any, res: any, next: (err?: unknown) => void) => void | Promise<void>;
@@ -275,5 +276,124 @@ test('studentUpdateSchema: empty string phone passes (clearing)', async () => {
 
 test('studentUpdateSchema: valid phone string passes', async () => {
   const r = await runSchema(studentUpdateSchema, { phone: '+66812345678' });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+/* ── dependentCreateSchema ─────────────────────────────────────── */
+
+const DEP_BASE = {
+  firstName: 'John',
+  lastName: 'Doe',
+  relationship: 'Spouse',
+  gender: 'MALE',
+  nationality: 'Thai',
+  dateOfBirth: '2000-01-01',
+};
+
+test('dependentCreateSchema: required fields only → passes', async () => {
+  const r = await runSchema(dependentCreateSchema, { ...DEP_BASE });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+test('dependentCreateSchema: no passport and no visa fields → passes', async () => {
+  const r = await runSchema(dependentCreateSchema, { ...DEP_BASE });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+test('dependentCreateSchema: all null images → passes', async () => {
+  const r = await runSchema(dependentCreateSchema, {
+    ...DEP_BASE,
+    passportImageUrl: null,
+    visaImageUrl: null,
+    arrivalImageUrl: null,
+    departedImageUrl: null,
+  });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+test('dependentCreateSchema: visaStatus only → passes', async () => {
+  const r = await runSchema(dependentCreateSchema, { ...DEP_BASE, visaStatus: 'ACTIVE' });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+test('dependentCreateSchema: passport and visa complete → passes', async () => {
+  const r = await runSchema(dependentCreateSchema, {
+    ...DEP_BASE,
+    passportNumber: 'AB123456',
+    passportExpiry: '2030-12-31',
+    visaType: 'Non-O (Dependent)',
+    visaExpiry: '2026-06-30',
+  });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+test('dependentCreateSchema: missing relationship → fails', async () => {
+  const { relationship: _, ...body } = DEP_BASE;
+  const r = await runSchema(dependentCreateSchema, body);
+  assert.ok(!r.valid);
+  assert.match(r.message!, /relationship/i);
+});
+
+test('dependentCreateSchema: gender as invalid value → fails', async () => {
+  const r = await runSchema(dependentCreateSchema, { ...DEP_BASE, gender: 'UNKNOWN' });
+  assert.ok(!r.valid);
+  assert.match(r.message!, /gender/i);
+});
+
+test('dependentCreateSchema: passportNumber without passportExpiry → fails', async () => {
+  const r = await runSchema(dependentCreateSchema, { ...DEP_BASE, passportNumber: 'AB123456' });
+  assert.ok(!r.valid);
+  assert.match(r.message!, /passportExpiry/i);
+});
+
+test('dependentCreateSchema: passportImageUrl without passportExpiry → fails', async () => {
+  const r = await runSchema(dependentCreateSchema, {
+    ...DEP_BASE,
+    passportImageUrl: 'https://example.com/passport.jpg',
+  });
+  assert.ok(!r.valid);
+  assert.match(r.message!, /passportExpiry/i);
+});
+
+test('dependentCreateSchema: visaType without visaExpiry → fails', async () => {
+  const r = await runSchema(dependentCreateSchema, { ...DEP_BASE, visaType: 'Non-O (Dependent)' });
+  assert.ok(!r.valid);
+  assert.match(r.message!, /visaExpiry/i);
+});
+
+test('dependentCreateSchema: visaImageUrl only (no visaType/visaExpiry) → fails', async () => {
+  const r = await runSchema(dependentCreateSchema, {
+    ...DEP_BASE,
+    visaImageUrl: 'https://example.com/visa.jpg',
+  });
+  assert.ok(!r.valid);
+});
+
+/* ── dependentUpdateSchema ─────────────────────────────────────── */
+
+test('dependentUpdateSchema: only passportNumber → passes', async () => {
+  const r = await runSchema(dependentUpdateSchema, { passportNumber: 'AB123456' });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+test('dependentUpdateSchema: only firstName → passes', async () => {
+  const r = await runSchema(dependentUpdateSchema, { firstName: 'Jane' });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+test('dependentUpdateSchema: firstName as empty string → fails', async () => {
+  const r = await runSchema(dependentUpdateSchema, { firstName: '' });
+  assert.ok(!r.valid);
+  assert.match(r.message!, /firstName/i);
+});
+
+test('dependentUpdateSchema: lastName as whitespace-only → fails', async () => {
+  const r = await runSchema(dependentUpdateSchema, { lastName: '   ' });
+  assert.ok(!r.valid);
+  assert.match(r.message!, /lastName/i);
+});
+
+test('dependentUpdateSchema: firstName absent, only passportNumber → passes', async () => {
+  const r = await runSchema(dependentUpdateSchema, { passportNumber: 'AB123456' });
   assert.ok(r.valid, r.message ?? '');
 });

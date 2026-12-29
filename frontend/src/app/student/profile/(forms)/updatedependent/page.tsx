@@ -132,20 +132,24 @@ function DependentForm() {
 
   async function handleSave() {
     if (!studentNumId) return;
+    const hasPassportData = !!(form.passportNo || images.passport);
+    const hasVisaField = !!(form.visaType || form.visaExpiry || images.visa || images.arrival || images.departed);
     const errs: Record<string, string | null> = {
-      firstName:   validateName(form.firstName),
-      middleName:  validateName(form.middleName),
-      lastName:    validateName(form.lastName),
-      email:       validateEmail(form.email),
-      phone:       validatePhone(form.phone),
-      dateOfBirth: validatePastDate(form.dateOfBirth),
-      passportNo:  validatePassportNo(form.passportNo),
+      relationship:   !form.relationship ? 'Required' : null,
+      gender:         !form.gender ? 'Required' : null,
+      nationality:    !form.nationality ? 'Required' : null,
+      firstName:      !form.firstName.trim() ? 'Required' : validateName(form.firstName),
+      middleName:     validateName(form.middleName),
+      lastName:       !form.lastName.trim() ? 'Required' : validateName(form.lastName),
+      email:          validateEmail(form.email),
+      phone:          validatePhone(form.phone),
+      dateOfBirth:    !form.dateOfBirth ? 'Required' : validatePastDate(form.dateOfBirth),
+      passportNo:     validatePassportNo(form.passportNo),
+      passportExpiry: hasPassportData && !form.passportExpiry ? 'Required when passport data is provided' : null,
+      visaType:       hasVisaField && !form.visaType ? 'Required when visa data is provided' : null,
+      visaExpiry:     hasVisaField && !form.visaExpiry ? 'Required when visa data is provided' : null,
     };
     if (Object.values(errs).some(e => e !== null)) { setErrors(errs); return; }
-    if (!form.relationship || !form.gender || !form.dateOfBirth || !form.firstName.trim() || !form.lastName.trim() || !form.nationality) {
-      toast.error('Please fill in all required personal details');
-      return;
-    }
     setSaving(true);
     try {
       const { default: api } = await import('@/lib/api');
@@ -189,7 +193,7 @@ function DependentForm() {
 
       const res = isEdit && id
         ? await dependentApi.update(studentNumId, Number(id), { ...base, ...imagePayload })
-        : await dependentApi.create(studentNumId, { ...base, visaStatus: 'ACTIVE', ...imagePayload });
+        : await dependentApi.create(studentNumId, { ...base, ...imagePayload });
 
       if (res.status === 202) {
         toast.success('Change submitted — awaiting staff approval');
@@ -218,13 +222,13 @@ function DependentForm() {
       {/* 1 · Personal details */}
       <Section n={1} title="Personal details" subtitle="Use the name exactly as it appears in their passport.">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Field label="Relationship to you" required>
+          <Field label="Relationship to you" required error={errors.relationship}>
             <CustomSelect value={form.relationship} onChange={setVal('relationship')} options={strOptions(RELATIONSHIPS, form.relationship)} placeholder="Select" />
           </Field>
           <Field label="Prefix">
             <CustomSelect value={form.prefix} onChange={setVal('prefix')} options={strOptions(PREFIXES, form.prefix)} placeholder="Select" />
           </Field>
-          <Field label="Gender" required>
+          <Field label="Gender" required error={errors.gender}>
             <CustomSelect value={form.gender} onChange={setVal('gender')} options={withValue(GENDERS, form.gender)} placeholder="Select" />
           </Field>
           <Field label="Date of birth" required error={errors.dateOfBirth}>
@@ -239,7 +243,7 @@ function DependentForm() {
           <Field label="Last name" required error={errors.lastName}>
             <input value={form.lastName} onChange={setText('lastName')} placeholder="Last name" className={inputCls} />
           </Field>
-          <Field label="Nationality" required>
+          <Field label="Nationality" required error={errors.nationality}>
             <CustomSelect value={form.nationality} onChange={setVal('nationality')} options={strOptions(NATIONALITIES, form.nationality)} placeholder="Select" />
           </Field>
         </div>
@@ -263,13 +267,13 @@ function DependentForm() {
           <Field label="Passport number" error={errors.passportNo}>
             <input value={form.passportNo} onChange={e => { setForm(prev => ({ ...prev, passportNo: e.target.value.toUpperCase() })); setErrors(prev => ({ ...prev, passportNo: null })); }} placeholder="e.g. UA51234567" className={inputCls} />
           </Field>
-          <Field label="Passport expiry date">
+          <Field label="Passport expiry date" error={errors.passportExpiry}>
             <DateSelect value={form.passportExpiry} onChange={setVal('passportExpiry')} />
           </Field>
-          <Field label="Visa type">
+          <Field label="Visa type" error={errors.visaType}>
             <CustomSelect value={form.visaType} onChange={setVal('visaType')} options={strOptions(VISA_TYPES, form.visaType)} placeholder="Select" />
           </Field>
-          <Field label="Visa expiry date">
+          <Field label="Visa expiry date" error={errors.visaExpiry}>
             <DateSelect value={form.visaExpiry} onChange={setVal('visaExpiry')} />
           </Field>
         </div>

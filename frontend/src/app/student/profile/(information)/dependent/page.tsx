@@ -6,7 +6,6 @@ import { createPortal } from 'react-dom';
 import { RiArrowLeftLine, RiAddLine, RiPencilLine, RiDeleteBinLine, RiEyeLine, RiCloseLine, RiImageLine } from 'react-icons/ri';
 import { studentMeApi, dependentApi, changeRequestApi, type ApiDependent, type ApiChangeRequest } from '@/lib/api';
 import PendingBanner from '@/components/PendingBanner';
-import { setProgressField } from '@/lib/progressStore';
 import {
   InfoTile, SectionTitle, fmtDate, daysRemaining, expiryStatus, EXPIRY_STYLE, FIRST_REMINDER_DAYS, type ExpiryStatus,
 } from '@/components/profile/ProfileUI';
@@ -225,17 +224,7 @@ export default function DependentPage() {
             ) : dependents.length === 0 ? (
               <div className="flex flex-col items-center gap-3 py-10 text-center">
                 <p className="text-sm font-semibold text-gray-700">No dependents added</p>
-                <p className="text-xs text-gray-500">Add a spouse or child staying in Thailand with you, or let us know you have none.</p>
-                <button
-                  onClick={() => {
-                    setProgressField('dependentCompleted', true);
-                    toast.success('Marked as no dependents');
-                    router.back();
-                  }}
-                  className="text-sm text-gray-600 border border-gray-300 px-5 py-2 rounded-xl hover:border-primary hover:text-primary transition"
-                >
-                  I have no dependents
-                </button>
+                <p className="text-xs text-gray-500">If you have no family members staying with you, you don&apos;t need to add anything.</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

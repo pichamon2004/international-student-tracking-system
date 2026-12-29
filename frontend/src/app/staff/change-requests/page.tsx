@@ -204,8 +204,9 @@ export default function ChangeRequestsPage() {
       await changeRequestApi.approve(id);
       setRequests(prev => prev.filter(r => r.id !== id));
       toast.success('Change approved and applied');
-    } catch {
-      toast.error('Failed to approve');
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg || 'Failed to approve');
     } finally {
       setProcessing(null);
     }
@@ -220,8 +221,9 @@ export default function ChangeRequestsPage() {
       setRejectId(null);
       setRejectNote('');
       toast.success('Change rejected');
-    } catch {
-      toast.error('Failed to reject');
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg || 'Failed to reject');
     } finally {
       setProcessing(null);
     }

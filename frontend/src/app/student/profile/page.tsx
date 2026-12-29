@@ -42,13 +42,13 @@ const profileSections: { title: string; classic?: boolean; cards: ProfileCard[] 
     },
 ];
 
-const todoItems: { label: string; href: string; progressKey: keyof UserProfileProgress }[] = [
+const todoItems: { label: string; href: string; progressKey: keyof UserProfileProgress; optional?: boolean }[] = [
     { label: 'Update my personal information', href: '/student/profile/updatepersonal', progressKey: 'personalInfoCompleted' },
     { label: 'Add my Passport', href: '/student/profile/updatepassport', progressKey: 'passportCompleted' },
     { label: 'Add my Visa', href: '/student/profile/updatevisa', progressKey: 'visaCompleted' },
     { label: 'Add my Health Insurance', href: '/student/profile/updatehealth-insurance', progressKey: 'healthInsuranceCompleted' },
     { label: 'Add my Academic Document', href: '/student/profile/updateacademic', progressKey: 'academicDocumentCompleted' },
-    { label: 'Add my Dependent', href: '/student/profile/dependent', progressKey: 'dependentCompleted' },
+    { label: 'Add my Dependent', href: '/student/profile/dependent', progressKey: 'dependentCompleted', optional: true },
 ];
 
 const LEVEL_LABEL: Record<string, string> = {
@@ -266,7 +266,7 @@ export default function StudentProfilePage() {
         }).catch(console.error);
     }, []);
 
-    const allDone = todoItems.every(({ progressKey }) => progress[progressKey]);
+    const allDone = todoItems.filter(i => !i.optional).every(({ progressKey }) => progress[progressKey]);
     const wasRejected = regStatus === 'REJECTED';
     // Show to-do list when student account is new (step 1, ACTIVE) — must complete checklist first.
     // Also show it after a staff rejection so the student can fix info and resubmit.
@@ -403,14 +403,14 @@ export default function StudentProfilePage() {
                             </div>
                         )}
                         <div className="flex flex-col flex-1">
-                            {todoItems.map(({ label, href, progressKey }, i) => {
+                            {todoItems.map(({ label, href, progressKey, optional }, i) => {
                                 const done = progress[progressKey];
                                 const isLast = i === todoItems.length - 1;
                                 return (
                                     <div key={label} className={`flex flex-col ${!isLast ? 'flex-1' : ''}`}>
                                         <div className="flex items-center gap-6">
                                             <div className={`w-8 h-8 rounded-full border-2 flex-shrink-0 ${done ? 'bg-[#9DEA99] border-[#9DEA99]' : 'bg-white border-gray-300'}`} />
-                                            <span className="flex-1 text-xl text-gray-700">{label}</span>
+                                            <span className="flex-1 text-xl text-gray-700">{label}{optional && <span className="text-sm text-gray-400 ml-1">(optional)</span>}</span>
                                             <button
                                                 onClick={() => router.push(href)}
                                                 className={`text-sm font-medium px-5 py-1.5 rounded-lg transition ${done ? 'bg-[#9DEA99] text-white hover:bg-green-500' : 'bg-primary text-white hover:bg-primary/90'}`}

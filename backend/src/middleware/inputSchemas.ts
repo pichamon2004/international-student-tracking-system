@@ -45,6 +45,15 @@ function reqText(field: string, msg?: string) {
     });
 }
 
+/** Present-but-non-empty: skip when field is absent; reject null / '' / whitespace; validate non-empty strings. */
+function reqIfPresent(field: string, validator: (v: unknown) => string | null) {
+  return body(field).optional().custom(v => {
+    if (v === null || typeof v !== 'string' || !v.trim()) throw new Error(`${field} must not be blank`);
+    check(validator(v));
+    return true;
+  });
+}
+
 /** Cross-field: expiryField must be after issueField when both are present. */
 function expiryAfterIssue(expiryField: string, issueField: string) {
   return body(expiryField).optional().custom((expiry, { req }) => {
@@ -133,22 +142,62 @@ export const healthInsuranceUpdateSchema = validate([
 
 /* ── Dependent ────────────────────────────────────────────────── */
 
+/** undefined / null / '' all count as "not given" */
+const nonEmpty = (v: unknown): boolean => v !== undefined && v !== null && v !== '';
+
 export const dependentCreateSchema = validate([
   reqVal('firstName', validateName),
   reqVal('lastName', validateName),
+  reqText('relationship'),
+  reqText('nationality'),
+  reqVal('dateOfBirth', validatePastDate),
+  body('gender')
+    .notEmpty({ ignore_whitespace: true }).withMessage('gender is required')
+    .bail()
+    .custom(v => {
+      if (typeof v !== 'string') throw new Error('Must be a text value');
+      if (!['MALE', 'FEMALE', 'OTHER'].includes(v)) throw new Error('gender must be MALE, FEMALE or OTHER');
+      return true;
+    }),
   optVal('title', validateName),
   optVal('middleName', validateName),
   optVal('email', validateEmail),
   optVal('phone', validatePhone),
-  optVal('dateOfBirth', validatePastDate),
   optVal('passportNumber', validatePassportNo),
   optVal('passportExpiry', validateAnyDate),
   optVal('visaExpiry', validateAnyDate),
+  // Cross-field: passport number or image → expiry required
+  body('passportExpiry').custom((expiry, { req }) => {
+    const b = (req as Request).body as Record<string, unknown>;
+    if ((nonEmpty(b.passportNumber) || nonEmpty(b.passportImageUrl)) && !nonEmpty(expiry)) {
+      throw new Error('passportExpiry is required when passport data is provided');
+    }
+    return true;
+  }),
+  // Cross-field: any visa field (not just status) → both type and expiry required
+  body('visaType').custom((visaType, { req }) => {
+    const b = (req as Request).body as Record<string, unknown>;
+    const hasOther = nonEmpty(b.visaExpiry) || nonEmpty(b.visaImageUrl) ||
+      nonEmpty(b.arrivalImageUrl) || nonEmpty(b.departedImageUrl);
+    if (hasOther && !nonEmpty(visaType)) {
+      throw new Error('visaType is required when visa data is provided');
+    }
+    return true;
+  }),
+  body('visaExpiry').custom((visaExpiry, { req }) => {
+    const b = (req as Request).body as Record<string, unknown>;
+    const hasOther = nonEmpty(b.visaType) || nonEmpty(b.visaImageUrl) ||
+      nonEmpty(b.arrivalImageUrl) || nonEmpty(b.departedImageUrl);
+    if (hasOther && !nonEmpty(visaExpiry)) {
+      throw new Error('visaExpiry is required when visa data is provided');
+    }
+    return true;
+  }),
 ]);
 
 export const dependentUpdateSchema = validate([
-  optVal('firstName', validateName),
-  optVal('lastName', validateName),
+  reqIfPresent('firstName', validateName),
+  reqIfPresent('lastName', validateName),
   optVal('title', validateName),
   optVal('middleName', validateName),
   optVal('email', validateEmail),

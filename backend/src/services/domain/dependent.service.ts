@@ -110,9 +110,12 @@ async function saveTravelDocs(tx: Prisma.TransactionClient, studentId: number, d
     ...(given(dto.passportExpiry) && { expiryDate: new Date(dto.passportExpiry) }),
     ...(files.passportImageFileId !== undefined && { imageFileId: files.passportImageFileId }),
   };
+  // A null-only image is not enough to treat as "adding a passport"
+  const passportHasRealData = given(dto.passportNumber) || given(dto.passportExpiry) ||
+    (files.passportImageFileId !== undefined && files.passportImageFileId !== null);
   if (passport) {
     if (Object.keys(passportData).length) await tx.passport.update({ where: { id: passport.id }, data: passportData });
-  } else if (Object.keys(passportData).length) {
+  } else if (passportHasRealData) {
     if (!given(dto.passportExpiry)) throw bad('passportExpiry is required when adding a passport');
     await tx.passport.create({ data: { ...holder, passportNumber: dto.passportNumber ?? '', expiryDate: new Date(dto.passportExpiry), imageFileId: files.passportImageFileId ?? null, isCurrent: true } });
   }
@@ -127,13 +130,18 @@ async function saveTravelDocs(tx: Prisma.TransactionClient, studentId: number, d
     ...(files.arrivalStampFileId !== undefined && { arrivalStampFileId: files.arrivalStampFileId }),
     ...(files.departureStampFileId !== undefined && { departureStampFileId: files.departureStampFileId }),
   };
+  // visaStatus alone (or null-only images) is not enough to treat as "adding a visa"
+  const visaHasRealData = given(dto.visaType) || given(dto.visaExpiry) ||
+    (files.visaImageFileId !== undefined && files.visaImageFileId !== null) ||
+    (files.arrivalStampFileId !== undefined && files.arrivalStampFileId !== null) ||
+    (files.departureStampFileId !== undefined && files.departureStampFileId !== null);
   const passportId = await currentHolderPassportId(tx, studentId, dependentId);
   if (visa) {
     // Also links a visa recorded before the passport, once there is one
     const link = visa.passportId === null && passportId !== null ? { passportId } : {};
     if (visa.passportId !== null) await assertHolderPassport(tx, visa.passportId, studentId, dependentId);
     if (Object.keys(visaData).length || 'passportId' in link) await tx.visa.update({ where: { id: visa.id }, data: { ...visaData, ...link } });
-  } else if (Object.keys(visaData).length) {
+  } else if (visaHasRealData) {
     if (!given(dto.visaType) || !given(dto.visaExpiry)) throw bad('visaType and visaExpiry are required when adding a visa');
     await tx.visa.create({
       data: {
