@@ -105,7 +105,10 @@ export const generatePdf = async (
   const existing = (await generatedDocRepository.findByRequestId(requestId)).find(d => d.templateId === templateId);
   if (existing) return presentOne(existing, GENERATED_DOC_FILES);
 
-  return createDoc(request, template, formData, userId);
+  // The form data checked and stored with the request — what the caller sent
+  // is only used for a request that has none
+  const storedFormData: Record<string, string> | null = request.formData ? JSON.parse(request.formData) : null;
+  return createDoc(request, template, storedFormData ?? formData, userId);
 };
 
 // ── staff-filled variables (inputType 'staff', e.g. the document number) ──

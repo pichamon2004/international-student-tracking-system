@@ -1,5 +1,15 @@
 import * as repo from '../../repositories/templateVariable.repository';
 import type { UpdateTemplateVariableDto } from '../../repositories/templateVariable.repository';
+import { TEMPLATE_INPUT_TYPES } from './requestFields';
+
+const assertInputType = (inputType: unknown) => {
+  if (typeof inputType !== 'string' || !TEMPLATE_INPUT_TYPES.includes(inputType)) {
+    throw Object.assign(
+      new Error(`inputType must be one of: ${TEMPLATE_INPUT_TYPES.join(', ')}`),
+      { statusCode: 400 }
+    );
+  }
+};
 
 export const getAllVariables = () => repo.findAll();
 
@@ -10,6 +20,7 @@ export const createVariable = async (dto: {
   inputType?: string;
   options?: unknown[];
 }) => {
+  if (dto.inputType !== undefined && dto.inputType !== null) assertInputType(dto.inputType);
   const key = dto.key.replace(/[^a-z0-9_]/gi, '_').toLowerCase();
   const existing = await repo.findByKey(key);
   if (existing) {
@@ -26,6 +37,7 @@ export const createVariable = async (dto: {
 
 export const updateVariable = (id: number, dto: UpdateTemplateVariableDto & { options?: unknown[] }) => {
   const { options, ...rest } = dto as any;
+  if (rest.inputType !== undefined) assertInputType(rest.inputType);
   return repo.updateById(id, {
     ...rest,
     // An emptied description arrives as '' — store it as cleared (null)

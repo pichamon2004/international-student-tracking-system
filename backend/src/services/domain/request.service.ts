@@ -15,6 +15,7 @@ import { sendEmail, frontendLink } from '../external/email.service';
 import * as fileService from './file.service';
 import { assertCanViewStudentRequests } from './requestAccess';
 import { canSetStatus, canTransition } from './requestTransitions';
+import { checkRequestForm, profileFieldFlags, type StudentProfileFields } from './requestFields';
 import { escapeHtml } from '../../utils/htmlPdf';
 
 type AttachmentRow = { fileId: number; file: { id: number; storageKey: string } };
@@ -93,42 +94,69 @@ export const getRequestById = async (
   };
 };
 
+// The profile values built-in auto variables are filled from — only the
+// student's own passport and visa, never a dependent's.
+const findProfileFields = async (studentId: number): Promise<StudentProfileFields | null> => {
+  const s = await prisma.student.findUnique({
+    where: { id: studentId },
+    select: {
+      phone: true, enrollmentDate: true, expectedGraduation: true,
+      advisor: { select: { titleEn: true, firstNameEn: true, middleNameEn: true, lastNameEn: true } },
+      passports: { where: { isCurrent: true, dependentId: null }, select: { passportNumber: true }, take: 1 },
+      visas: { where: { status: 'ACTIVE', dependentId: null }, select: { expiryDate: true }, take: 1 },
+    },
+  });
+  if (!s) return null;
+  return {
+    phone: s.phone,
+    enrollmentDate: s.enrollmentDate,
+    expectedGraduation: s.expectedGraduation,
+    advisor: s.advisor,
+    currentPassportNumber: s.passports[0]?.passportNumber ?? null,
+    activeVisaExpiry: s.visas[0]?.expiryDate ?? null,
+  };
+};
+
 // The "Submit disabled until filled" check on the frontend is only a UI
 // nicety — it can be bypassed (devtools, direct API calls), and the
-// student-entered data that fills it is not trustworthy on its own. Re-derive
-// which variables actually require student input (inputType !== 'auto') from
-// the request type's document templates and reject if any are missing.
-const assertRequiredFields = async (requestTypeId: number, rawFormData: unknown) => {
+// student-entered data that fills it is not trustworthy on its own. Re-check
+// the form against the variables of the request type's document templates;
+// returns the form data to store (values as text, duration_days counted).
+const validateFormData = async (requestTypeId: number, studentId: number, rawFormData: unknown) => {
   const templates = await documentTemplateRepository.findByRequestTypeId(requestTypeId);
-  const requiredKeys = new Set<string>();
+  const templateKeys = new Set<string>();
   for (const t of templates) {
     const vars: string[] = t.variables ? JSON.parse(t.variables) : [];
     for (const token of vars) {
       const key = token.replace(/[{}]/g, '');
-      if (!key.startsWith('sig_')) requiredKeys.add(key);
+      if (!key.startsWith('sig_')) templateKeys.add(key);
     }
   }
 
-  if (requiredKeys.size === 0) return;
-
-  const varDefs = await templateVariableRepository.findAll();
-  const inputTypeByKey = new Map(varDefs.map(v => [v.key, v.inputType]));
-  const formData = (rawFormData ?? {}) as Record<string, string>;
-
-  const missing = [...requiredKeys].filter((key) => {
-    const inputType = inputTypeByKey.get(key) ?? 'auto';
-    if (inputType === 'auto') return false; // auto-filled from student profile, not student input
-    if (inputType === 'staff') return false; // IR staff fill it in when they approve
-    const val = formData[key];
-    return !val || !String(val).trim() || val === '—';
+  const [varDefs, profile] = templateKeys.size > 0
+    ? await Promise.all([templateVariableRepository.findAll(), findProfileFields(studentId)])
+    : [[], null];
+  const { formData, missing, errors } = checkRequestForm({
+    templateKeys: [...templateKeys],
+    inputTypes: Object.fromEntries(varDefs.map(v => [v.key, v.inputType])),
+    profileHas: profileFieldFlags(profile),
+    formData: rawFormData,
   });
 
+  const invalid = Object.entries(errors);
+  if (invalid.length > 0) {
+    throw Object.assign(
+      new Error(`Invalid fields: ${invalid.map(([key, reason]) => `${key} — ${reason}`).join('; ')}`),
+      { statusCode: 400, code: 'INVALID_FIELDS' }
+    );
+  }
   if (missing.length > 0) {
     throw Object.assign(
       new Error(`Please fill in the required fields: ${missing.join(', ')}`),
       { statusCode: 400 }
     );
   }
+  return formData;
 };
 
 // Loads a request and confirms it belongs to the calling student.
@@ -184,9 +212,9 @@ export const createRequest = async (
     throw Object.assign(new Error('studentId is required'), { statusCode: 400 });
   }
 
-  if (dto.requestTypeId) {
-    await assertRequiredFields(parseInt(String(dto.requestTypeId)), dto.formData);
-  }
+  const formData = dto.requestTypeId
+    ? await validateFormData(parseInt(String(dto.requestTypeId)), studentId, dto.formData)
+    : dto.formData;
 
   const created = await prisma.$transaction(async (tx) => {
     const request = await requestRepository.create({
@@ -194,7 +222,7 @@ export const createRequest = async (
       requestTypeId: dto.requestTypeId ? parseInt(String(dto.requestTypeId)) : null,
       title: dto.title,
       description: dto.description,
-      formData: dto.formData ? JSON.stringify(dto.formData) : null,
+      formData: dto.formData ? JSON.stringify(formData) : null,
     }, tx);
     await requestEventRepository.create({
       requestId: request.id,
@@ -571,14 +599,16 @@ export const updateRequest = async (
       { statusCode: 409 }
     );
   }
-  if (existing.requestTypeId) {
-    await assertRequiredFields(existing.requestTypeId, dto.formData);
-  }
+  // Checked before anything is written, so a rejected edit keeps the stored
+  // form data and the generated PDF
+  const formData = existing.requestTypeId
+    ? await validateFormData(existing.requestTypeId, existing.studentId, dto.formData)
+    : dto.formData;
 
   const updated = await prisma.$transaction(async (tx) => {
     const request = await requestRepository.updateContent(requestId, {
       description: dto.description,
-      formData: dto.formData ? JSON.stringify(dto.formData) : null,
+      formData: dto.formData ? JSON.stringify(formData) : null,
     }, tx);
     await requestEventRepository.create({
       requestId, type: 'EDITED', actorId: userId, actorRole: 'STUDENT',

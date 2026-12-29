@@ -918,6 +918,7 @@ function VariablesTab({ vars, onRefresh }: { vars: ApiTemplateVariable[]; onRefr
                   <p className="text-sm font-semibold text-gray-800 truncate">{v.label}</p>
                   <span className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
                     v.inputType === 'auto'     ? 'bg-green-100 text-green-700' :
+                    v.inputType === 'number'   ? 'bg-teal-100 text-teal-700' :
                     v.inputType === 'date'     ? 'bg-blue-100 text-blue-700' :
                     v.inputType === 'textarea' ? 'bg-amber-100 text-amber-700' :
                     v.inputType === 'select'   ? 'bg-purple-100 text-purple-700' :
@@ -927,6 +928,7 @@ function VariablesTab({ vars, onRefresh }: { vars: ApiTemplateVariable[]; onRefr
                   }`}>
                     {v.inputType === 'auto'     ? 'Auto' :
                      v.inputType === 'textarea' ? 'Long Text' :
+                     v.inputType === 'number'   ? 'Number' :
                      v.inputType === 'date'     ? 'Date' :
                      v.inputType === 'select'   ? `Dropdown (${(() => { try { return JSON.parse(v.options ?? '[]').length; } catch { return 0; } })()})` :
                      v.inputType === 'radio'    ? `Choice (${(() => { try { return JSON.parse(v.options ?? '[]').length; } catch { return 0; } })()})` :
