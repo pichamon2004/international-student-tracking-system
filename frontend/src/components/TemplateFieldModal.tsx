@@ -6,7 +6,7 @@ import { RiCloseLine } from 'react-icons/ri';
 import { templateVariableApi, hasOptions, type ApiTemplateVariable, type SelectOption } from '@/lib/api';
 import ChoiceOptionsTable, { countValidOptions } from './ChoiceOptionsTable';
 
-type FieldType = 'text' | 'date' | 'textarea' | 'select' | 'radio' | 'staff';
+type FieldType = 'text' | 'number' | 'date' | 'textarea' | 'select' | 'radio' | 'staff';
 
 interface Props {
   existingKeys: string[];
@@ -16,6 +16,7 @@ interface Props {
 
 const FIELD_TYPES: { value: FieldType; label: string; desc: string }[] = [
   { value: 'text',     label: 'Text',          desc: 'Student types a short answer' },
+  { value: 'number',   label: 'Number',        desc: 'Student types a whole number (digits only)' },
   { value: 'date',     label: 'Date',          desc: 'Student picks a date' },
   { value: 'textarea', label: 'Long Text',     desc: 'Student types a longer answer' },
   { value: 'radio',    label: 'Choice',        desc: 'Student picks one option' },

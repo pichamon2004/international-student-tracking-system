@@ -8,7 +8,7 @@ import { hasOptions, type ApiTemplateVariable, type SelectOption } from '@/lib/a
 
 export type { SelectOption };
 
-type InputType = 'auto' | 'text' | 'date' | 'textarea' | 'select' | 'radio' | 'staff';
+type InputType = 'auto' | 'text' | 'number' | 'date' | 'textarea' | 'select' | 'radio' | 'staff';
 
 interface Props {
   variable: ApiTemplateVariable | null;
@@ -26,6 +26,7 @@ interface Props {
 const INPUT_TYPE_OPTIONS: { value: InputType; label: string; desc: string }[] = [
   { value: 'auto',     label: 'Auto-filled', desc: 'Filled automatically from student profile' },
   { value: 'text',     label: 'Text',        desc: 'Student types a short answer' },
+  { value: 'number',   label: 'Number',      desc: 'Student types a whole number (digits only)' },
   { value: 'date',     label: 'Date',        desc: 'Student picks a date' },
   { value: 'textarea', label: 'Long Text',   desc: 'Student types a longer answer' },
   { value: 'radio',    label: 'Choice',      desc: 'Student picks one option' },

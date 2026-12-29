@@ -19,6 +19,10 @@ import DateSelect from '@/components/ui/DateSelect';
 import CustomSelect from '@/components/ui/CustomSelect';
 import SignatureModal from '@/components/SignatureModal';
 import { advisorFullName } from '@/lib/names';
+import {
+  thaiDate, isBlank, isIsoDate, isoToThaiDate, thaiDateToIso,
+  durationDays, dateOrderError, digitsOnly, validateRequestField,
+} from '@/lib/requestFields';
 
 /* ─── Variable labels ────────────────────────────────────────── */
 const VARIABLE_LABELS: Record<string, string> = {
@@ -90,8 +94,6 @@ function buildBaseVarMap(profile: StudentProfile): Record<string, string> {
     study_end_th: profile.expectedGraduation ? thaiDate(new Date(profile.expectedGraduation)) : '',
   };
 }
-
-const thaiDate = (d: Date) => d.toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' });
 
 // The Thai academic year (B.E.) starts in June, so January–May belong to the
 // academic year that began the previous June.
@@ -188,11 +190,12 @@ function getMissingVars(body: string, vars: Record<string, string>): string[] {
 const inputCls = 'w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm text-gray-700 placeholder-gray-300 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition bg-white';
 const labelCls = 'text-xs font-semibold text-gray-600 mb-1.5 block';
 
-function Field({ label, children, required }: { label: string; children: React.ReactNode; required?: boolean }) {
+function Field({ label, children, required, error }: { label: string; children: React.ReactNode; required?: boolean; error?: string | null }) {
   return (
     <div className="flex flex-col">
       <label className={labelCls}>{label}{required && <span className="text-red-400 ml-0.5">*</span>}</label>
       {children}
+      {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
     </div>
   );
 }
@@ -272,6 +275,7 @@ function DocumentPreviewModal({
   deanName,
   irStaffName,
   confirmLabel = 'Confirm & Submit',
+  confirmDisabled = false,
 }: {
   docs: DocTemplate[];
   varMap: Record<string, string>;
@@ -280,6 +284,7 @@ function DocumentPreviewModal({
   deanName?: string;
   irStaffName?: string;
   confirmLabel?: string;
+  confirmDisabled?: boolean;
 }) {
   const [activeDoc, setActiveDoc] = useState(0);
   const currentDoc = docs[activeDoc];
@@ -430,13 +435,17 @@ function DocumentPreviewModal({
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gray-100 text-gray-600 text-sm font-medium hover:bg-gray-200 transition">
             <RiPrinterLine size={15} /> Print
           </button>
-          <div className="flex gap-3">
+          <div className="flex items-center gap-3">
+            {confirmDisabled && (
+              <p className="text-xs text-red-500">Fill in or fix the highlighted fields before submitting.</p>
+            )}
             <button onClick={onClose}
               className="px-5 py-2.5 rounded-xl bg-gray-100 text-gray-600 text-sm font-medium hover:bg-gray-200 transition">
               Back to Edit
             </button>
-            <button onClick={onConfirm}
-              className="px-6 py-2.5 rounded-xl bg-green-500 text-white text-sm font-bold hover:bg-green-600 active:scale-95 transition shadow-sm">
+            <button onClick={onConfirm} disabled={confirmDisabled}
+              className={clsx('px-6 py-2.5 rounded-xl text-sm font-bold transition shadow-sm',
+                confirmDisabled ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-green-500 text-white hover:bg-green-600 active:scale-95')}>
               {confirmLabel}
             </button>
           </div>
@@ -760,7 +769,8 @@ const PROFILE_AUTO_FILL_KEYS = new Set([
 ]);
 
 // Fallback for built-in profile variables that may be empty
-const PROFILE_INPUT_FALLBACKS: Record<string, { label: string; type: 'text' | 'date'; placeholder?: string }> = {
+// study_*_th are picked as dates and turned into Thai date text for the document.
+const PROFILE_INPUT_FALLBACKS: Record<string, { label: string; type: 'text' | 'number' | 'date'; placeholder?: string; maxLength?: number }> = {
   student_title:    { label: 'Title (Mr./Mrs./Miss)',  type: 'text', placeholder: 'e.g. Mr.' },
   thai_tel:         { label: 'Thai Tel. No.',          type: 'text', placeholder: '0XX-XXX-XXXX' },
   education_level:  { label: 'Education Level',        type: 'text', placeholder: 'e.g. Master\'s' },
@@ -769,10 +779,11 @@ const PROFILE_INPUT_FALLBACKS: Record<string, { label: string; type: 'text' | 'd
   advisor_name:     { label: 'Advisor Name',           type: 'text', placeholder: 'Advisor full name' },
   visa_expiry:      { label: 'Visa Expiry Date',       type: 'date' },
   passport_number:  { label: 'Passport Number',        type: 'text', placeholder: 'Passport number' },
-  academic_year_be: { label: 'Academic Year (B.E.)',   type: 'text', placeholder: 'e.g. 2568' },
-  study_start_th:   { label: 'Study Start Date (Thai)', type: 'text', placeholder: 'e.g. 23 มิถุนายน 2568' },
-  study_end_th:     { label: 'Study End Date (Thai)',  type: 'text', placeholder: 'e.g. 22 มิถุนายน 2570' },
+  academic_year_be: { label: 'Academic Year (B.E.)',   type: 'number', placeholder: 'e.g. 2568', maxLength: 4 },
+  study_start_th:   { label: 'Study Start Date',       type: 'date' },
+  study_end_th:     { label: 'Study End Date',         type: 'date' },
 };
+const THAI_DATE_FALLBACK_KEYS = new Set(['study_start_th', 'study_end_th']);
 
 function DynamicRequestForm({ typeName, requiredDocs, onSubmit, profile, deanName, irStaffName, varDefs, initialFormData, initialNote, isEdit }: { typeName: string; requiredDocs: DocTemplate[]; onSubmit: (formData: Record<string, string>, description: string) => void; profile: StudentProfile; deanName?: string; irStaffName?: string; varDefs: ApiTemplateVariable[]; initialFormData?: Record<string, string>; initialNote?: string; isEdit?: boolean }) {
   const p = profile;
@@ -853,7 +864,20 @@ function DynamicRequestForm({ typeName, requiredDocs, onSubmit, profile, deanNam
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allVarTokens, p, varDefMap, profileOptionVars]);
 
-  const allInputKeys = [...missingProfileKeys, ...userInputKeys];
+  const allInputKeys = useMemo(() => [...missingProfileKeys, ...userInputKeys], [missingProfileKeys, userInputKeys]);
+  const isFallbackKey = useCallback((k: string) => missingProfileKeys.includes(k), [missingProfileKeys]);
+
+  // The input each field renders as. Profile fallbacks use their own type —
+  // the DB definition of a built-in variable says 'auto'.
+  const fieldTypes = useMemo(() => Object.fromEntries(allInputKeys.map(k => [
+    k,
+    isFallbackKey(k) ? PROFILE_INPUT_FALLBACKS[k].type : (varDefMap[k]?.inputType ?? 'text'),
+  ])) as Record<string, string>, [allInputKeys, isFallbackKey, varDefMap]);
+
+  // With both leave dates on the form, the duration is counted from them
+  const autoDuration = ['duration_days', 'leave_start', 'leave_end'].every(k => allInputKeys.includes(k))
+    && fieldTypes['leave_start'] === 'date' && fieldTypes['leave_end'] === 'date';
+
   const [formData, setFormData] = useState<Record<string, string>>(() => {
     if (!initialFormData) {
       return Object.fromEntries(allInputKeys.map(k => [k, baseVarMap[k] || '']));
@@ -864,7 +888,13 @@ function DynamicRequestForm({ typeName, requiredDocs, onSubmit, profile, deanNam
     const entries: [string, string][] = [];
     for (const k of allInputKeys) {
       const saved = initialFormData[k];
-      const val = saved && saved !== '—' ? saved : (baseVarMap[k] || '');
+      const val = !isBlank(saved) ? saved : (baseVarMap[k] || '');
+      // Saved as Thai date text — back to a date for the picker. Text that can't
+      // be read stays as it is, so the field shows an error and asks for a new pick.
+      if (THAI_DATE_FALLBACK_KEYS.has(k) && isFallbackKey(k) && val) {
+        entries.push([k, thaiDateToIso(val) || val]);
+        continue;
+      }
       const dbDef = varDefMap[k];
       if (hasOptions(dbDef?.inputType) && val) {
         try {
@@ -889,23 +919,33 @@ function DynamicRequestForm({ typeName, requiredDocs, onSubmit, profile, deanNam
   const [note, setNote] = useState(initialNote ?? '');
   const [showPreview, setShowPreview] = useState(false);
 
+  const effectiveFormData = useMemo(() => (
+    autoDuration
+      ? { ...formData, duration_days: durationDays(formData['leave_start'] ?? '', formData['leave_end'] ?? '') }
+      : formData
+  ), [autoDuration, formData]);
+
   const varMap: Record<string, string> = useMemo(() => {
     const entries = allInputKeys.map(k => {
       const dbDef = varDefMap[k];
       if (hasOptions(dbDef?.inputType)) {
-        const val = formData[k] || '';
+        const val = effectiveFormData[k] || '';
         try {
           const opts: SelectOption[] = JSON.parse(dbDef.options ?? '[]');
           const selectedOpt = opts.find(o => o.label === val);
           if (selectedOpt?.allowInput) {
-            return [k, formData[`${k}__others`] || '—'];
+            const others = effectiveFormData[`${k}__others`];
+            return [k, isBlank(others) ? '—' : others];
           }
           if (selectedOpt?.docText?.trim()) {
             return [k, selectedOpt.docText.trim()];
           }
         } catch { /* ignore */ }
       }
-      return [k, formData[k] || '—'];
+      const val = effectiveFormData[k];
+      if (isBlank(val)) return [k, '—'];
+      if (THAI_DATE_FALLBACK_KEYS.has(k) && isFallbackKey(k) && isIsoDate(val)) return [k, isoToThaiDate(val)];
+      return [k, val];
     });
     const fromProfile = Object.fromEntries(Object.entries(profileOptionVars).map(([k, o]) => [k, o.docText]));
     // Staff-filled variables (document number) show as a dotted blank, like the PDF
@@ -913,26 +953,46 @@ function DynamicRequestForm({ typeName, requiredDocs, onSubmit, profile, deanNam
       Object.values(varDefMap).filter(d => d.inputType === 'staff').map(d => [d.key, STAFF_FIELD_PLACEHOLDER])
     );
     return { ...baseVarMap, ...staffBlanks, ...fromProfile, ...Object.fromEntries(entries) };
-  }, [baseVarMap, profileOptionVars, allInputKeys, formData, varDefMap]);
+  }, [baseVarMap, profileOptionVars, allInputKeys, effectiveFormData, varDefMap, isFallbackKey]);
+
+  const fieldErrors = useMemo(() => {
+    const errors: Record<string, string> = {};
+    for (const k of allInputKeys) {
+      if (k === 'duration_days' && autoDuration) continue;
+      const err = validateRequestField(k, fieldTypes[k], effectiveFormData[k], isFallbackKey(k));
+      if (err) errors[k] = err;
+    }
+    const checkOrder = (startKey: string, endKey: string) => {
+      if (errors[endKey]) return;
+      const err = dateOrderError(effectiveFormData[startKey] ?? '', effectiveFormData[endKey] ?? '');
+      if (err) errors[endKey] = err;
+    };
+    if (allInputKeys.includes('leave_start') && allInputKeys.includes('leave_end')) checkOrder('leave_start', 'leave_end');
+    if (isFallbackKey('study_start_th') && isFallbackKey('study_end_th')) checkOrder('study_start_th', 'study_end_th');
+    return errors;
+  }, [allInputKeys, autoDuration, fieldTypes, effectiveFormData, isFallbackKey]);
 
   const hasInputFields = allInputKeys.length > 0;
   const allInputsFilled = allInputKeys.every(k => {
-    const val = formData[k]?.trim();
-    if (!val) return false;
+    const val = effectiveFormData[k];
+    if (isBlank(val)) return false;
     const dbDef = varDefMap[k];
     if (hasOptions(dbDef?.inputType)) {
       try {
         const opts: SelectOption[] = JSON.parse(dbDef.options ?? '[]');
-        const selectedOpt = opts.find(o => o.label === val);
+        const selectedOpt = opts.find(o => o.label === val.trim());
         if (selectedOpt?.allowInput) {
-          return !!formData[`${k}__others`]?.trim();
+          return !isBlank(effectiveFormData[`${k}__others`]);
         }
       } catch { /* ignore */ }
     }
     return true;
   });
-  const submitDisabled = hasInputFields && !allInputsFilled;
-  const handleFormSubmit = () => onSubmit(varMap, note);
+  const submitDisabled = hasInputFields && (!allInputsFilled || Object.keys(fieldErrors).length > 0);
+  const handleFormSubmit = () => {
+    if (submitDisabled) return;
+    onSubmit(varMap, note);
+  };
 
   return (
     <>
@@ -960,9 +1020,10 @@ function DynamicRequestForm({ typeName, requiredDocs, onSubmit, profile, deanNam
                 {allInputKeys.map(key => {
                   const dbDef = varDefMap[key];
                   const fallback = PROFILE_INPUT_FALLBACKS[key];
+                  const isFallback = isFallbackKey(key);
                   const label = dbDef?.label ?? fallback?.label ?? key.replaceAll('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
-                  const inputType = (dbDef?.inputType ?? fallback?.type ?? 'text') as 'text' | 'date' | 'textarea' | 'select' | 'radio';
-                  const placeholder = dbDef?.description ?? undefined;
+                  const inputType = fieldTypes[key] as 'text' | 'number' | 'date' | 'textarea' | 'select' | 'radio';
+                  const placeholder = dbDef?.description ?? (isFallback ? fallback?.placeholder : undefined);
                   const selectOptions: SelectOption[] = (() => {
                     try {
                       const parsed = JSON.parse(dbDef?.options ?? '[]');
@@ -978,8 +1039,15 @@ function DynamicRequestForm({ typeName, requiredDocs, onSubmit, profile, deanNam
                   const othersKey = `${key}__others`;
 
                   return (
-                    <Field key={key} label={label} required>
-                      {hasOptions(inputType) ? (
+                    <Field key={key} label={label} required error={fieldErrors[key]}>
+                      {key === 'duration_days' && autoDuration ? (
+                        <>
+                          <div className="w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm bg-gray-50 text-gray-700">
+                            {effectiveFormData['duration_days'] || <span className="text-gray-300">Pick the leave start and end dates</span>}
+                          </div>
+                          <p className="text-[11px] text-gray-400 mt-1">Calculated from the leave start and end dates</p>
+                        </>
+                      ) : hasOptions(inputType) ? (
                         selectOptions.length === 0 ? (
                           <input type="text" value={selectedVal}
                             onChange={e => setFormData(prev => ({ ...prev, [key]: e.target.value }))}
@@ -1034,8 +1102,18 @@ function DynamicRequestForm({ typeName, requiredDocs, onSubmit, profile, deanNam
                           rows={3} placeholder={placeholder} className={`${inputCls} resize-none`} />
                       ) : inputType === 'date' ? (
                         <DateSelect value={selectedVal} onChange={v => setFormData(prev => ({ ...prev, [key]: v }))} />
+                      ) : inputType === 'number' ? (
+                        // Text input so typed or pasted non-digits can be stripped
+                        <input type="text" inputMode="numeric" value={selectedVal}
+                          maxLength={isFallback ? fallback?.maxLength : undefined}
+                          onChange={e => setFormData(prev => ({ ...prev, [key]: digitsOnly(e.target.value) }))}
+                          placeholder={placeholder} className={inputCls} />
                       ) : (
-                        <input type="text" value={selectedVal} onChange={e => setFormData(prev => ({ ...prev, [key]: e.target.value }))}
+                        <input type="text" value={selectedVal}
+                          onChange={e => {
+                            const v = key === 'passport_number' && isFallback ? e.target.value.toUpperCase() : e.target.value;
+                            setFormData(prev => ({ ...prev, [key]: v }));
+                          }}
                           placeholder={placeholder} className={inputCls} />
                       )}
                     </Field>
@@ -1073,6 +1151,7 @@ function DynamicRequestForm({ typeName, requiredDocs, onSubmit, profile, deanNam
           deanName={deanName}
           irStaffName={irStaffName}
           confirmLabel={isEdit ? 'Confirm & Save' : undefined}
+          confirmDisabled={submitDisabled}
         />
       )}
     </>

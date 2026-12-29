@@ -430,7 +430,7 @@ export interface ApiTemplateVariable {
   key: string;
   label: string;
   description: string | null;
-  inputType: 'auto' | 'text' | 'date' | 'textarea' | 'select' | 'radio' | 'staff';
+  inputType: 'auto' | 'text' | 'number' | 'date' | 'textarea' | 'select' | 'radio' | 'staff';
   options: string | null; // JSON SelectOption[] stored as string
   createdAt: string;
   updatedAt: string;
