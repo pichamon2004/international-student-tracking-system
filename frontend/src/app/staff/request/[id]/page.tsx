@@ -9,6 +9,7 @@ import SignatureModal from '@/components/SignatureModal';
 import { isImageUrl, isPdfUrl, fileExtension, fileApi, requestApi, deanApi, generatedDocApi, templateVariableApi, isSignatureRequired, isStaffFieldsRequired, STAFF_FIELD_PLACEHOLDER, latestCancelRequest, reviewerComments, type ApiRequest, type ApiDocSignature, type ApiGeneratedDoc } from '@/lib/api';
 import toast from 'react-hot-toast';
 import { needsSignatureToApprove } from '@/lib/signing';
+import { advisorFullName } from '@/lib/names';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -238,7 +239,7 @@ export default function StaffRequestDetailPage() {
 
   const statusCfg = statusLabelConfig[req.status] ?? { label: req.status, className: 'bg-gray-100 text-gray-500' };
   const studentName = [req.student?.firstNameEn, req.student?.lastNameEn].filter(Boolean).join(' ') || '—';
-  const advisorName = '—'; // advisor info not in request response directly
+  const advisorName = (req.student?.advisor && advisorFullName(req.student.advisor)) || '—';
   const pendingCancel = req.status === 'CANCEL_REQUESTED' ? latestCancelRequest(req) : null;
 
   return (
