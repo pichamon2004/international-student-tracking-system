@@ -13,7 +13,7 @@ interface PassportInput {
   issuingCountry?: string;
   issueDate?: string | Date;
   expiryDate?: string | Date;
-  placeOfIssue?: string;
+  placeOfIssue?: string | null;
   imageUrl?: string | null;      // the upload URL the form sends…
   imageFileId?: number | null;   // …or the fileId
   isCurrent?: boolean;           // true: this becomes the one current passport; false: none is current

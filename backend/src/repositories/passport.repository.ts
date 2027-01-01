@@ -11,7 +11,7 @@ export interface CreatePassportDto {
   issuingCountry:  string;
   issueDate:       Date;
   expiryDate:      Date;
-  placeOfIssue?:   string;
+  placeOfIssue?:   string | null;
   imageFileId?:    number | null;
 }
 
@@ -20,7 +20,7 @@ export interface UpdatePassportDto {
   issuingCountry?: string;
   issueDate?:      Date;
   expiryDate?:     Date;
-  placeOfIssue?:   string;
+  placeOfIssue?:   string | null;
   imageFileId?:    number | null;
   isCurrent?:      boolean;
 }

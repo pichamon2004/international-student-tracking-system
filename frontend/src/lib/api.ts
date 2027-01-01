@@ -581,7 +581,7 @@ export const studentMeApi = {
 
 type PassportInput = {
   passportNumber: string; issuingCountry: string; issueDate: string; expiryDate: string;
-  placeOfIssue?: string; imageUrl?: string;
+  placeOfIssue?: string | null; imageUrl?: string;
 };
 
 export const passportApi = {
