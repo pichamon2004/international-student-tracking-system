@@ -26,14 +26,15 @@ const DEGREES = [
 const FACULTIES = ['College of Computing'];
 
 const inputCls = 'w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-700 bg-white focus:outline-none focus:border-primary';
+const lockedCls = 'w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm text-gray-500 bg-gray-50 cursor-not-allowed';
 const labelCls = 'text-xs font-medium text-primary mb-1';
 
-function Field({ label, error, children }: { label: string; error?: string | null; children: React.ReactNode }) {
+function Field({ label, error, hint, children }: { label: string; error?: string | null; hint?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
       <label className={labelCls}>{label}</label>
       {children}
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error ? <p className="text-xs text-red-500">{error}</p> : hint ? <p className="text-[11px] text-gray-400">{hint}</p> : null}
     </div>
   );
 }
@@ -46,6 +47,7 @@ export default function PersonalPage() {
   const [studentId, setStudentId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string | null>>({});
+  const [isLocked, setIsLocked] = useState(false);
 
   function handlePhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -71,8 +73,14 @@ export default function PersonalPage() {
 
   useEffect(() => {
     studentMeApi.get().then(res => {
-      const s = res.data.data as typeof res.data.data & { id: number };
+      const s = res.data.data as typeof res.data.data & {
+        id: number;
+        registrationStatus: string;
+        registrationStep: number;
+      };
       setStudentId(s.id);
+      const locked = s.registrationStatus === 'ACTIVE' && s.registrationStep === 2;
+      setIsLocked(locked);
       if (s.photoUrl) setPhotoPreview(s.photoUrl);
       setForm({
         prefix:      s.titleEn ?? '',
@@ -85,7 +93,7 @@ export default function PersonalPage() {
         homeCountry: s.homeCountry ?? '',
         homeAddress: s.homeAddress ?? '',
         program:     s.program ?? '',
-        faculty:     s.faculty ?? 'College of Computing',
+        faculty:     locked ? (s.faculty ?? '') : (s.faculty ?? 'College of Computing'),
         email:       s.email ?? '',
         phone:       s.phone ?? '',
         nationality: s.nationality ?? '',
@@ -130,7 +138,7 @@ export default function PersonalPage() {
       firstName:   validateName(form.firstName),
       middleName:  validateName(form.middleName),
       lastName:    validateName(form.lastName),
-      email:       validateEmail(form.email),
+      email:       isLocked ? null : validateEmail(form.email),
       phone:       validatePhone(form.phone),
       dateOfBirth: validatePastDate(form.dateOfBirth),
       ecFirstName: validateName(ecForm.ecFirstName),
@@ -161,12 +169,14 @@ export default function PersonalPage() {
         religion:         form.religion || undefined,
         homeCountry:      form.homeCountry || undefined,
         homeAddress:      form.homeAddress.trim() || undefined,
-        email:            form.email.trim() || undefined,
         phone:            form.phone.trim() || undefined,
         nationality:      form.nationality || undefined,
-        faculty:          form.faculty || undefined,
-        program:          form.program || undefined,
-        level:            (form.degree as 'BACHELOR' | 'MASTER' | 'PHD') || undefined,
+        ...(isLocked ? {} : {
+          email:   form.email.trim() || undefined,
+          faculty: form.faculty || undefined,
+          program: form.program || undefined,
+          level:   (form.degree as 'BACHELOR' | 'MASTER' | 'PHD') || undefined,
+        }),
         emergencyContact: [ecForm.ecPrefix, ecForm.ecFirstName.trim(), ecForm.ecLastName.trim()].filter(Boolean).join(' ') || undefined,
         emergencyEmail:   ecForm.ecEmail.trim() || undefined,
         emergencyPhone:   ecForm.ecPhone.trim() || undefined,
@@ -233,22 +243,46 @@ export default function PersonalPage() {
           <Field label="Home Address">
             <input value={form.homeAddress} onChange={set('homeAddress')} placeholder="Home Address" className={inputCls} />
           </Field>
-          <Field label="Email" error={errors.email}>
-            <input value={form.email} onChange={set('email')} type="email" placeholder="Email" className={inputCls} />
-          </Field>
+          {isLocked ? (
+            <Field label="Email" hint="Contact staff to change this">
+              <input value={form.email || '—'} disabled className={lockedCls} />
+            </Field>
+          ) : (
+            <Field label="Email" error={errors.email}>
+              <input value={form.email} onChange={set('email')} type="email" placeholder="Email" className={inputCls} />
+            </Field>
+          )}
           <Field label="Phone Number" error={errors.phone}>
             <input value={form.phone} onChange={set('phone')} type="tel" inputMode="tel" placeholder="+66 xx xxx xxxx" className={inputCls} />
           </Field>
-          <Field label="Faculty">
-            <CustomSelect value={form.faculty} onChange={(val) => { setForm(p => ({ ...p, faculty: val })); setErrors(p => ({ ...p, faculty: null })); }} options={FACULTIES} placeholder="Select Faculty" />
-          </Field>
+          {isLocked ? (
+            <Field label="Faculty" hint="Contact staff to change this">
+              <input value={form.faculty || '—'} disabled className={lockedCls} />
+            </Field>
+          ) : (
+            <Field label="Faculty">
+              <CustomSelect value={form.faculty} onChange={(val) => { setForm(p => ({ ...p, faculty: val })); setErrors(p => ({ ...p, faculty: null })); }} options={FACULTIES} placeholder="Select Faculty" />
+            </Field>
+          )}
 
-          <Field label="Degree">
-            <CustomSelect value={form.degree} onChange={(val) => { setForm(p => ({ ...p, degree: val })); setErrors(p => ({ ...p, degree: null })); }} options={DEGREES} placeholder="Select Degree" />
-          </Field>
-          <Field label="Program">
-            <CustomSelect value={form.program} onChange={(val) => { setForm(p => ({ ...p, program: val })); setErrors(p => ({ ...p, program: null })); }} options={PROGRAMS} placeholder="Select Program" />
-          </Field>
+          {isLocked ? (
+            <Field label="Degree" hint="Contact staff to change this">
+              <input value={(DEGREES.find(d => d.value === form.degree)?.label ?? form.degree) || '—'} disabled className={lockedCls} />
+            </Field>
+          ) : (
+            <Field label="Degree">
+              <CustomSelect value={form.degree} onChange={(val) => { setForm(p => ({ ...p, degree: val })); setErrors(p => ({ ...p, degree: null })); }} options={DEGREES} placeholder="Select Degree" />
+            </Field>
+          )}
+          {isLocked ? (
+            <Field label="Program" hint="Contact staff to change this">
+              <input value={form.program || '—'} disabled className={lockedCls} />
+            </Field>
+          ) : (
+            <Field label="Program">
+              <CustomSelect value={form.program} onChange={(val) => { setForm(p => ({ ...p, program: val })); setErrors(p => ({ ...p, program: null })); }} options={PROGRAMS} placeholder="Select Program" />
+            </Field>
+          )}
           {/* Upload Profile Photo */}
           <div className="flex flex-col gap-3">
             <p className="text-md font-normal text-primary">Upload Profile Photo</p>

@@ -10,7 +10,7 @@ import CustomSelect from '@/components/ui/CustomSelect';
 import DateSelect from '@/components/ui/DateSelect';
 import { Field, Section, inputCls, withValue, strOptions, type Option } from '@/components/profile/FormUI';
 import { fmtDate } from '@/components/profile/ProfileUI';
-import { validateName, validateDocId, validatePastDate } from '@/lib/validators';
+import { validateDocId } from '@/lib/validators';
 
 const VISA_TYPES: Option[] = [
   { value: 'ED',       label: 'ED · Education' },
@@ -25,11 +25,6 @@ const ENTRY_OPTIONS: Option[] = [
   { value: '2', label: '2 · Double entry' },
   { value: 'M', label: 'M · Multiple entries' },
 ];
-const SEX_OPTIONS: Option[] = [
-  { value: 'M', label: 'Male' },
-  { value: 'F', label: 'Female' },
-];
-const NATIONALITIES = ['Thai', 'Chinese', 'Japanese', 'Vietnamese', 'Myanmar', 'Cambodian', 'Laotian', 'Indonesian', 'American', 'British', 'Other'];
 const COUNTRIES = ['Thailand', 'China', 'Japan', 'Vietnam', 'Myanmar', 'Cambodia', 'Laos', 'Indonesia', 'USA', 'UK', 'Other'];
 
 const MAX_FILE_MB = 5; // backend uploadImage limit (upload.middleware.ts)
@@ -72,11 +67,6 @@ function VisaForm() {
     validUntil:      '',
     visaType:        '',
     numberOfEntries: '',
-    sex:             '',
-    givenName:       '',
-    surname:         '',
-    dateOfBirth:     '',
-    nationality:     '',
     remarks:         '',
   });
 
@@ -102,12 +92,7 @@ function VisaForm() {
       setForm(prev => ({
         ...prev,
         // A new visa defaults to the current passport; an edited one shows its own below
-        passport:    prev.passport || String(s.passports.find(p => p.isCurrent)?.id ?? ''),
-        givenName:   s.firstNameEn ?? '',
-        surname:     s.lastNameEn ?? '',
-        dateOfBirth: s.dateOfBirth ? s.dateOfBirth.slice(0, 10) : '',
-        nationality: s.nationality ?? '',
-        sex: s.gender === 'Male' ? 'M' : s.gender === 'Female' ? 'F' : '',
+        passport: prev.passport || String(s.passports.find(p => p.isCurrent)?.id ?? ''),
       }));
 
       if (isEdit && id) {
@@ -172,11 +157,8 @@ function VisaForm() {
   async function handleSave() {
     if (!studentNumId) return;
     const errs: Record<string, string | null> = {
-      visaNumber:  validateDocId(form.visaNumber),
-      givenName:   validateName(form.givenName),
-      surname:     validateName(form.surname),
-      dateOfBirth: validatePastDate(form.dateOfBirth),
-      validUntil:  form.validFrom && form.validUntil && form.validUntil <= form.validFrom
+      visaNumber: validateDocId(form.visaNumber),
+      validUntil: form.validFrom && form.validUntil && form.validUntil <= form.validFrom
         ? 'Validity end date must be after the start date'
         : null,
     };
@@ -296,29 +278,8 @@ function VisaForm() {
             </div>
           </Section>
 
-          {/* 2 · Holder details */}
-          <Section n={2} title="Holder details" subtitle="Exactly as printed on the visa, which may differ from your profile.">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <Field label="Given name" error={errors.givenName}>
-                <input value={form.givenName} onChange={setText('givenName')} className={inputCls} />
-              </Field>
-              <Field label="Surname" error={errors.surname}>
-                <input value={form.surname} onChange={setText('surname')} className={inputCls} />
-              </Field>
-              <Field label="Sex">
-                <CustomSelect value={form.sex} onChange={setVal('sex')} options={SEX_OPTIONS} placeholder="Select" />
-              </Field>
-              <Field label="Date of birth" error={errors.dateOfBirth}>
-                <DateSelect value={form.dateOfBirth} onChange={setVal('dateOfBirth')} />
-              </Field>
-              <Field label="Nationality">
-                <CustomSelect value={form.nationality} onChange={setVal('nationality')} options={strOptions(NATIONALITIES, form.nationality)} placeholder="Select" />
-              </Field>
-            </div>
-          </Section>
-
-          {/* 3 · Documents */}
-          <Section n={3} title="Documents" subtitle={`JPG or PNG image, up to ${MAX_FILE_MB} MB each. Make sure the text is readable.`}>
+          {/* 2 · Documents */}
+          <Section n={2} title="Documents" subtitle={`JPG or PNG image, up to ${MAX_FILE_MB} MB each. Make sure the text is readable.`}>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               {UPLOAD_SLOTS.map(({ key, title }) => (
                 <div key={key} className="flex flex-col gap-2 min-w-0">
@@ -362,8 +323,8 @@ function VisaForm() {
             </div>
           </Section>
 
-          {/* 4 · Remarks */}
-          <Section n={4} title="Remarks" optional>
+          {/* 3 · Remarks */}
+          <Section n={3} title="Remarks" optional>
             <textarea value={form.remarks} onChange={setText('remarks')} rows={3}
               placeholder="Anything staff should know about this visa"
               className={`${inputCls} resize-y`} />
