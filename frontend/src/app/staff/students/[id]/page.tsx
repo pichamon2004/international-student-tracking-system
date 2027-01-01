@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { studentApi, visaApi, healthInsuranceApi, dependentApi, academicDocumentApi, type ApiStudentDetail, type ApiVisa, type ApiHealthInsurance, type ApiDependent, type ApiAcademicDocument } from '@/lib/api';
-import { RiArrowLeftLine, RiMailLine, RiPhoneLine, RiMapPinLine, RiCheckboxCircleLine, RiCloseLine } from 'react-icons/ri';
+import { RiArrowLeftLine, RiMailLine, RiPhoneLine, RiMapPinLine, RiCheckboxCircleLine, RiCloseLine, RiEditLine } from 'react-icons/ri';
 import toast from 'react-hot-toast';
 import { clsx } from 'clsx';
 import { BsPeopleFill } from 'react-icons/bs';
@@ -298,6 +298,9 @@ function RegistrationApproveModal({ studentDbId, onClose, onConfirm }: { student
     if (!form.startingSemester)   e.startingSemester   = 'Required';
     if (!form.scholarship)        e.scholarship        = 'Required';
     else if (form.scholarship === OTHER_SCHOLARSHIP && !form.scholarshipOther.trim()) e.scholarship = 'Enter the scholarship name';
+    if (form.enrollmentDate && form.expectedGraduation && form.expectedGraduation <= form.enrollmentDate) {
+      e.expectedGraduation = 'Expected graduation must be after the enrollment date';
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -526,126 +529,192 @@ const PROGRAMS_BY_LEVEL: Record<string, string[]> = {
   ],
 };
 
-function RegistrationForm({ studentDbId }: { studentDbId: number }) {
-  const [form, setForm] = useState({
-    faculty: '',
-    program: '',
-    level: '',
-    enrollmentDate: '',
-    expectedGraduation: '',
-    scholarship: '',
-  });
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState('');
+function AcademicEditModal({
+  student,
+  studentDbId,
+  onClose,
+  onSaved,
+}: {
+  student: ApiStudentDetail;
+  studentDbId: number;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const modalInputCls = 'w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm text-gray-700 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition bg-white disabled:bg-gray-50 disabled:text-gray-400';
+  const modalLabelCls = 'text-xs font-semibold text-gray-600 mb-1 block';
 
-  const inputCls = 'w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-sm text-gray-700 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/10 transition bg-white';
-  const labelCls = 'text-xs font-semibold text-gray-600 mb-1 block';
+  const rawScholarship = student.scholarship ?? '';
+  const isOtherScholarship = !!rawScholarship && !(SCHOLARSHIP_OPTIONS as readonly string[]).includes(rawScholarship);
+
+  const initialLevel = student.level ?? '';
+
+  const [form, setForm] = useState({
+    faculty: student.faculty ?? '',
+    level: initialLevel,
+    program: student.program ?? '',
+    enrollmentDate: student.enrollmentDate ? student.enrollmentDate.slice(0, 10) : '',
+    expectedGraduation: student.expectedGraduation ? student.expectedGraduation.slice(0, 10) : '',
+    startingSemester: student.startingSemester ?? '',
+    scholarship: isOtherScholarship ? OTHER_SCHOLARSHIP : rawScholarship,
+    scholarshipOther: isOtherScholarship ? rawScholarship : '',
+  });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  const levelOptions: { label: string; value: string }[] = LEVEL_OPTIONS.map(l => ({ label: LEVEL_LABELS[l], value: l }));
+  if (form.level && !(LEVEL_OPTIONS as readonly string[]).includes(form.level)) {
+    levelOptions.unshift({ label: form.level, value: form.level });
+  }
+
+  const basePrograms = PROGRAMS_BY_LEVEL[form.level] ?? [];
+  const programOptions: string[] = [...basePrograms];
+  if (form.program && !basePrograms.includes(form.program) && form.level === initialLevel) {
+    programOptions.unshift(form.program);
+  }
+
+  const validate = () => {
+    const e: Record<string, string> = {};
+    if (!form.faculty.trim())         e.faculty            = 'Required';
+    if (!form.level)                  e.level              = 'Required';
+    if (!form.program)                e.program            = 'Required';
+    if (!form.enrollmentDate)         e.enrollmentDate     = 'Required';
+    if (!form.expectedGraduation)     e.expectedGraduation = 'Required';
+    if (!form.startingSemester)       e.startingSemester   = 'Required';
+    if (!form.scholarship)            e.scholarship        = 'Required';
+    else if (form.scholarship === OTHER_SCHOLARSHIP && !form.scholarshipOther.trim())
+      e.scholarship = 'Enter the scholarship name';
+    if (form.enrollmentDate && form.expectedGraduation && form.expectedGraduation <= form.enrollmentDate) {
+      e.expectedGraduation = 'Expected graduation must be after the enrollment date';
+    }
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
 
   const handleSave = async () => {
-    if (!form.faculty || !form.program || !form.level || !form.enrollmentDate || !form.expectedGraduation) {
-      setError('Please fill in all required fields.');
-      return;
-    }
+    if (!validate()) return;
     setSaving(true);
-    setError('');
     try {
       await studentApi.update(studentDbId, {
-        faculty: form.faculty,
-        program: form.program,
+        faculty: form.faculty.trim(),
         level: form.level,
+        program: form.program,
         enrollmentDate: new Date(form.enrollmentDate).toISOString(),
         expectedGraduation: new Date(form.expectedGraduation).toISOString(),
-        scholarship: form.scholarship || undefined,
-        registrationStatus: 'ACTIVE',
-        registrationStep: 2,
+        startingSemester: form.startingSemester,
+        scholarship: form.scholarship === OTHER_SCHOLARSHIP ? form.scholarshipOther.trim() : form.scholarship,
       });
-      setSaved(true);
-    } catch (e) {
-      console.error(e);
-      setError('Failed to save. Please try again.');
+      toast.success('Academic information updated.');
+      onSaved();
+      onClose();
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setErrors({ general: msg ?? 'Failed to save. Please try again.' });
     } finally {
       setSaving(false);
     }
   };
 
-  if (saved) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16 gap-4 text-center">
-        <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center">
-          <RiCheckboxCircleLine size={32} className="text-green-500" />
-        </div>
-        <div>
-          <p className="text-lg font-bold text-green-700">Registration Completed</p>
-          <p className="text-sm text-gray-500 mt-1">Academic information has been saved and the student status is now Active.</p>
-        </div>
-        <button onClick={() => setSaved(false)} className="text-xs text-primary underline">Edit again</button>
-      </div>
-    );
-  }
-
-  const programs = form.level ? (PROGRAMS_BY_LEVEL[form.level] ?? []) : [];
-
   return (
-    <div className="flex flex-col gap-6 max-w-2xl">
-      <div className="bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4">
-        <p className="text-sm font-semibold text-primary">Complete Registration — Academic Information</p>
-        <p className="text-xs text-blue-600 mt-0.5">
-          Fill in the student&apos;s academic details to complete registration and activate their account.
-          This section is staff-only and cannot be edited by the student.
-        </p>
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40">
+      <div className="flex min-h-full items-center justify-center px-4 py-8">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg flex flex-col">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 rounded-t-2xl">
+          <p className="font-semibold text-primary">Edit Academic Information</p>
+          <button onClick={onClose}
+            className="flex items-center justify-center w-8 h-8 rounded-xl bg-gray-100 text-gray-500 hover:bg-primary hover:text-white transition-all">
+            <RiCloseLine size={16} />
+          </button>
+        </div>
+
+        <div className="p-6 flex flex-col gap-4">
+          <div className="flex flex-col gap-1">
+            <label className={modalLabelCls}>Faculty / College <span className="text-red-400">*</span></label>
+            <input value={form.faculty} onChange={e => setForm(p => ({ ...p, faculty: e.target.value }))}
+              placeholder="e.g. College of Computing"
+              className={clsx(modalInputCls, errors.faculty && 'border-red-400')} />
+            {errors.faculty && <p className="text-xs text-red-500">{errors.faculty}</p>}
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className={modalLabelCls}>Degree Level <span className="text-red-400">*</span></label>
+            <CustomSelect
+              value={form.level}
+              onChange={v => setForm(p => ({ ...p, level: v, program: '' }))}
+              options={levelOptions}
+              placeholder="Select level"
+              wrapOptions
+            />
+            {errors.level && <p className="text-xs text-red-500">{errors.level}</p>}
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className={modalLabelCls}>Program <span className="text-red-400">*</span></label>
+            <CustomSelect
+              value={form.program}
+              onChange={v => setForm(p => ({ ...p, program: v }))}
+              options={programOptions}
+              placeholder={form.level ? 'Select program' : 'Select level first'}
+              disabled={!form.level}
+              wrapOptions
+              searchable={programOptions.length > 5}
+            />
+            {errors.program && <p className="text-xs text-red-500">{errors.program}</p>}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1">
+              <label className={modalLabelCls}>Enrollment Date <span className="text-red-400">*</span></label>
+              <DateSelect value={form.enrollmentDate} onChange={v => setForm(p => ({ ...p, enrollmentDate: v }))} />
+              {errors.enrollmentDate && <p className="text-xs text-red-500">{errors.enrollmentDate}</p>}
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className={modalLabelCls}>Expected Graduation <span className="text-red-400">*</span></label>
+              <DateSelect value={form.expectedGraduation} onChange={v => setForm(p => ({ ...p, expectedGraduation: v }))} />
+              {errors.expectedGraduation && <p className="text-xs text-red-500">{errors.expectedGraduation}</p>}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className={modalLabelCls}>Starting Semester <span className="text-red-400">*</span></label>
+            <CustomSelect
+              value={form.startingSemester}
+              onChange={v => setForm(p => ({ ...p, startingSemester: v }))}
+              options={STARTING_SEMESTER_OPTIONS}
+              placeholder="Select semester"
+            />
+            {errors.startingSemester && <p className="text-xs text-red-500">{errors.startingSemester}</p>}
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className={modalLabelCls}>Scholarship <span className="text-red-400">*</span></label>
+            <CustomSelect
+              value={form.scholarship}
+              onChange={v => setForm(p => ({ ...p, scholarship: v }))}
+              options={[...SCHOLARSHIP_OPTIONS]}
+              placeholder="Select scholarship (Self-support if none)"
+            />
+            {form.scholarship === OTHER_SCHOLARSHIP && (
+              <input value={form.scholarshipOther} onChange={e => setForm(p => ({ ...p, scholarshipOther: e.target.value }))}
+                placeholder="Scholarship name"
+                className={clsx(modalInputCls, 'mt-2', errors.scholarship && 'border-red-400')} />
+            )}
+            {errors.scholarship && <p className="text-xs text-red-500">{errors.scholarship}</p>}
+          </div>
+
+          {errors.general && <p className="text-sm text-red-500">{errors.general}</p>}
+        </div>
+
+        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-100">
+          <button onClick={onClose}
+            className="px-4 py-2 rounded-xl text-sm font-medium text-gray-500 hover:bg-gray-100 transition-all">
+            Cancel
+          </button>
+          <button onClick={handleSave} disabled={saving}
+            className="flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold bg-primary text-white hover:bg-primary/90 transition-all disabled:opacity-50">
+            {saving ? 'Saving…' : 'Save Changes'}
+          </button>
+        </div>
       </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="sm:col-span-2">
-          <label className={labelCls}>Faculty / College <span className="text-red-400">*</span></label>
-          <input value={form.faculty} onChange={e => setForm(p => ({ ...p, faculty: e.target.value }))}
-            placeholder="e.g. College of Computing" className={inputCls} />
-        </div>
-        <div>
-          <label className={labelCls}>Degree Level <span className="text-red-400">*</span></label>
-          <CustomSelect
-            value={form.level}
-            onChange={(val) => setForm(p => ({ ...p, level: val, program: '' }))}
-            options={LEVEL_OPTIONS.map(l => ({ label: LEVEL_LABELS[l], value: l }))}
-            placeholder="Select level..."
-          />
-        </div>
-        <div>
-          <label className={labelCls}>Program <span className="text-red-400">*</span></label>
-          <CustomSelect
-            value={form.program}
-            onChange={(val) => setForm(p => ({ ...p, program: val }))}
-            options={programs}
-            placeholder={form.level ? 'Select program...' : 'Select level first'}
-            disabled={!form.level}
-          />
-        </div>
-        <div>
-          <label className={labelCls}>Enrollment Date (ปีที่เข้าศึกษา) <span className="text-red-400">*</span></label>
-          <DateSelect value={form.enrollmentDate} onChange={(v) => setForm(p => ({ ...p, enrollmentDate: v }))} />
-        </div>
-        <div>
-          <label className={labelCls}>Expected Graduation (ปีที่จบ) <span className="text-red-400">*</span></label>
-          <DateSelect value={form.expectedGraduation} onChange={(v) => setForm(p => ({ ...p, expectedGraduation: v }))} />
-        </div>
-        <div className="sm:col-span-2">
-          <label className={labelCls}>Scholarship</label>
-          <input value={form.scholarship} onChange={e => setForm(p => ({ ...p, scholarship: e.target.value }))}
-            placeholder="e.g. KKU International Scholarship (leave blank if none)" className={inputCls} />
-        </div>
-      </div>
-
-      {error && <p className="text-sm text-red-500">{error}</p>}
-
-      <div>
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="flex items-center gap-2 px-6 py-3 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary/90 active:scale-95 transition disabled:opacity-50"
-        >
-          {saving ? 'Saving…' : 'Complete Registration'}
-        </button>
       </div>
     </div>
   );
@@ -669,6 +738,7 @@ export default function StaffStudentDetailPage() {
   const [loading, setLoading] = useState(true);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [showFollowUp, setShowFollowUp] = useState(false);
+  const [showAcademicEdit, setShowAcademicEdit] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -771,11 +841,18 @@ export default function StaffStudentDetailPage() {
     { label: 'Valid Until',   value: fmt(currentInsurance.expiryDate) },
   ] : [];
 
+  const reloadStudent = () => {
+    studentApi.getById(numId)
+      .then(res => setStudent(res.data.data))
+      .catch(() => {});
+  };
+
   async function handleApprove() {
     try {
       await studentApi.approve(numId);
       setApproval('approved');
       toast.success('Registration approved — student has been notified.');
+      reloadStudent();
     } catch {
       toast.error('Failed to approve. Please try again.');
     }
@@ -1003,7 +1080,18 @@ export default function StaffStudentDetailPage() {
           {/* ── Academic Record ── */}
           {activeTab === 'Academic Record' && (
             <div className="flex flex-col gap-4">
-              <div className="bg-secondary rounded-2xl p-6">
+              <div className="bg-secondary rounded-2xl p-6 flex flex-col gap-4">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-primary">Academic Information</p>
+                  {regStatus === 'ACTIVE' && regStep === 2 && (
+                    <button
+                      onClick={() => setShowAcademicEdit(true)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-primary bg-white border border-primary/20 hover:bg-primary hover:text-white transition-all"
+                    >
+                      <RiEditLine size={13} /> Edit
+                    </button>
+                  )}
+                </div>
                 <InfoGrid items={[
                   { label: 'Faculty',              value: student.faculty ?? '—' },
                   { label: 'Program',              value: student.program ?? '—' },
@@ -1258,7 +1346,20 @@ export default function StaffStudentDetailPage() {
         <RegistrationApproveModal
           studentDbId={numId}
           onClose={() => setApproval('idle')}
-          onConfirm={() => setApproval('approved')}
+          onConfirm={() => {
+            setApproval('approved');
+            toast.success('Registration approved — academic information saved.');
+            reloadStudent();
+          }}
+        />
+      )}
+
+      {showAcademicEdit && (
+        <AcademicEditModal
+          student={student}
+          studentDbId={numId}
+          onClose={() => setShowAcademicEdit(false)}
+          onSaved={reloadStudent}
         />
       )}
 

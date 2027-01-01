@@ -55,11 +55,12 @@ function reqIfPresent(field: string, validator: (v: unknown) => string | null) {
 }
 
 /** Cross-field: expiryField must be after issueField when both are present. */
-function expiryAfterIssue(expiryField: string, issueField: string) {
+function expiryAfterIssue(expiryField: string, issueField: string, msg?: string) {
   return body(expiryField).optional().custom((expiry, { req }) => {
     if (!expiry) return true;
     const issue = (req as Request & { body: Record<string, unknown> }).body?.[issueField];
-    check(validateExpiryAfterIssue(issue, expiry));
+    const err = validateExpiryAfterIssue(issue, expiry);
+    if (err) throw new Error(msg ?? err);
     return true;
   });
 }
@@ -86,6 +87,9 @@ export const studentUpdateSchema = validate([
   optVal('phone', validatePhone),
   optVal('emergencyEmail', validateEmail),
   optVal('emergencyPhone', validatePhone),
+  optVal('enrollmentDate', validateAnyDate),
+  optVal('expectedGraduation', validateAnyDate),
+  expiryAfterIssue('expectedGraduation', 'enrollmentDate', 'Expected graduation must be after the enrollment date'),
 ]);
 
 /* ── Passport ─────────────────────────────────────────────────── */

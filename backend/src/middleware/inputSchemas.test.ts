@@ -397,3 +397,68 @@ test('dependentUpdateSchema: firstName absent, only passportNumber → passes', 
   const r = await runSchema(dependentUpdateSchema, { passportNumber: 'AB123456' });
   assert.ok(r.valid, r.message ?? '');
 });
+
+/* ── studentUpdateSchema date validation ───────────────────────── */
+
+test('studentUpdateSchema: graduation before enrollment → fails with correct message', async () => {
+  const r = await runSchema(studentUpdateSchema, {
+    enrollmentDate: '2025-08-01',
+    expectedGraduation: '2024-05-01',
+  });
+  assert.ok(!r.valid);
+  assert.match(r.message!, /expectedGraduation/i);
+  assert.match(r.message!, /Expected graduation must be after the enrollment date/);
+});
+
+test('studentUpdateSchema: graduation same day as enrollment → fails', async () => {
+  const r = await runSchema(studentUpdateSchema, {
+    enrollmentDate: '2025-08-01',
+    expectedGraduation: '2025-08-01',
+  });
+  assert.ok(!r.valid);
+  assert.match(r.message!, /expectedGraduation/i);
+});
+
+test('studentUpdateSchema: valid YYYY-MM-DD dates, graduation after enrollment → passes', async () => {
+  const r = await runSchema(studentUpdateSchema, {
+    enrollmentDate: '2025-08-01',
+    expectedGraduation: '2027-05-01',
+  });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+test('studentUpdateSchema: valid ISO dates, graduation after enrollment → passes', async () => {
+  const r = await runSchema(studentUpdateSchema, {
+    enrollmentDate: '2025-08-01T00:00:00.000Z',
+    expectedGraduation: '2027-05-01T00:00:00.000Z',
+  });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+test('studentUpdateSchema: invalid enrollmentDate → fails', async () => {
+  const r = await runSchema(studentUpdateSchema, {
+    enrollmentDate: '2025-13-01',
+  });
+  assert.ok(!r.valid);
+  assert.match(r.message!, /enrollmentDate/i);
+});
+
+test('studentUpdateSchema: invalid expectedGraduation → fails', async () => {
+  const r = await runSchema(studentUpdateSchema, {
+    expectedGraduation: 'not-a-date',
+  });
+  assert.ok(!r.valid);
+  assert.match(r.message!, /expectedGraduation/i);
+});
+
+test('studentUpdateSchema: only enrollmentDate present (valid), no graduation → passes', async () => {
+  const r = await runSchema(studentUpdateSchema, {
+    enrollmentDate: '2025-08-01',
+  });
+  assert.ok(r.valid, r.message ?? '');
+});
+
+test('studentUpdateSchema: neither date sent → passes', async () => {
+  const r = await runSchema(studentUpdateSchema, {});
+  assert.ok(r.valid, r.message ?? '');
+});
